@@ -178,7 +178,7 @@ models:
   - name: mart_feed_coverage_hour
     description: >
       Grain: one row per UTC hour since the first poll (var live_start_date). Pipeline observability: how many of the hour's 60 minutes had
-      at least one station_status poll, and from which feed (Railway poller at second :30, PC backup at :05; decision D10). Built from the
+      at least one station_status poll, and from which feed (PC backup files are tagged source=pc in their path; D34). Built from the
       load ledger, so it is tiny and cheap, and rebuilt every hour (D33). Railway coverage counts from var railway_live_at; earlier
       Railway-style files were manual tests and are labelled, not counted as Railway polls (D32). The hour in progress (no loaded poll after
       its end) has is_complete = false.

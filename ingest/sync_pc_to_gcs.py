@@ -4,7 +4,8 @@ Decision D10 (docs/decisions.md): the PC collector keeps running as a backup
 feed alongside the Railway poller. Local files
   data/raw/YYYY-MM-DD/<feed>_<YYYYMMDDTHHMMSSZ>.json.gz
 land at
-  gs://<bucket>/raw/gbfs/<feed>/dt=YYYY-MM-DD/<feed>_<YYYYMMDDTHHMMSSZ>.json.gz
+  gs://<bucket>/raw/gbfs/<feed>/dt=YYYY-MM-DD/source=pc/<feed>_<YYYYMMDDTHHMMSSZ>.json.gz
+The source=pc folder is what marks a file as the PC's (decision D34).
 Bytes are uploaded as-is. Idempotent: existing names are skipped (one list call
 per feed per day) and uploads use if_generation_match=0, so a collision with
 the Railway poller is harmless (412 == already there).
@@ -30,7 +31,7 @@ def object_name(filename):
     m = NAME_RE.match(filename)
     if not m:
         return None
-    return f"raw/gbfs/{m['feed']}/dt={m['d']}-{m['m']}-{m['day']}/{filename}"
+    return f"raw/gbfs/{m['feed']}/dt={m['d']}-{m['m']}-{m['day']}/source=pc/{filename}"
 
 
 def is_stable(mtime, now, min_age=10):
@@ -77,10 +78,12 @@ def main():
             if name and is_stable(p.stat().st_mtime, now):
                 by_feed[name.split("/")[2]].append((p, name))
         for feed, items in by_feed.items():
-            prefix = items[0][1].rsplit("/", 1)[0] + "/"
-            existing = {b.name for b in client.list_blobs(a.bucket, prefix=prefix)}
+            # List the whole day, not just source=pc/: a file already there under either path
+            # (such as the manual tests of D32) must not be uploaded again.
+            prefix = items[0][1].split("source=pc/")[0]
+            existing = {b.name.rsplit("/", 1)[-1] for b in client.list_blobs(a.bucket, prefix=prefix)}
             for p, name in items:
-                if name in existing:
+                if p.name in existing:
                     counts[feed]["present"] += 1
                 else:
                     todo.append((feed, p, name))

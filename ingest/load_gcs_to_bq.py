@@ -120,7 +120,8 @@ def list_new(gcs: storage.Client, bq: bigquery.Client, since: date, until: date)
 
 
 def _download(bucket, name: str, tmp: Path) -> Path:
-    p = tmp / name.rsplit("/", 1)[-1]
+    p = tmp / name  # full path: both feeds can have a file for the same second
+    p.parent.mkdir(parents=True, exist_ok=True)
     bucket.blob(name).download_to_filename(str(p))
     return p
 

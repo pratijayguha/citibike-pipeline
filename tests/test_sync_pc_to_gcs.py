@@ -7,12 +7,12 @@ from sync_pc_to_gcs import is_stable, object_name  # noqa: E402
 
 def test_object_name_maps_feed_and_date():
     f = "station_status_20261216T210805Z.json.gz"
-    assert object_name(f) == f"raw/gbfs/station_status/dt=2026-12-16/{f}"
+    assert object_name(f) == f"raw/gbfs/station_status/dt=2026-12-16/source=pc/{f}"
 
 
 def test_object_name_other_feeds():
     f = "system_alerts_20270101T000005Z.json.gz"
-    assert object_name(f) == f"raw/gbfs/system_alerts/dt=2027-01-01/{f}"
+    assert object_name(f) == f"raw/gbfs/system_alerts/dt=2027-01-01/source=pc/{f}"
     f = "station_information_20261216T220005Z.json.gz"
     assert object_name(f).startswith("raw/gbfs/station_information/dt=2026-12-16/")
 

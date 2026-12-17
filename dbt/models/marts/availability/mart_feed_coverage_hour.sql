@@ -1,8 +1,8 @@
 {#- Pipeline observability. Grain: one row per UTC hour since the first poll.
     How many of the hour's 60 minutes had at least one station_status poll, and from
-    which feed: the Railway poller polls at second :30, the PC backup collector at
-    :05 (decision D10). Built from the load ledger, so it is tiny and cheap, and it is
-    rebuilt by the hourly job (D33). BigQuery only (timestamp_add, timestamp_diff).
+    which feed: PC backup files land under source=pc/, everything else is Railway
+    (D34). Built from the load ledger, so it is tiny and cheap, and it is rebuilt by the
+    hourly job (D33). BigQuery only (timestamp_add, timestamp_diff).
 
     - Railway coverage counts only from var('railway_live_at') (D32). Railway-style files
       before it were manual tests: they are labelled 'railway_test', still count towards
@@ -17,6 +17,7 @@
 with polls as (
     select
         {{ ts_from_gbfs_file('file_name') }} as polled_at,
+        file_name like '%/source=pc/%' as is_pc,
         row_count
     from {{ source('gbfs', '_loaded_files') }}
     where feed_type = 'station_status'
@@ -28,10 +29,9 @@ classified as (
         {{ trunc_ts('polled_at', 'minute') }} as polled_minute,
         {{ trunc_ts('polled_at', 'hour') }} as hour_start,
         case
-            when extract(second from polled_at) < 25 then 'pc_backup'
+            when is_pc then 'pc_backup'
             when polled_at < {{ railway_live }} then 'railway_test'
-            when extract(second from polled_at) between 25 and 40 then 'railway'
-            else 'other'
+            else 'railway'
         end as feed_source,
         row_count
     from polls
