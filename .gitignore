@@ -1,0 +1,22 @@
+data/
+.venv/
+__pycache__/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/*.duckdb
+*.duckdb.wal
+.pytest_cache/
+dbt/.user.yml
+dbt/target*/
+dbt/logs*/
+.env
+*.env
+gcp*.json
+*-sa.json
+dashboard/node_modules/
+dashboard/.evidence/
+dashboard/build/
+
+# Private agent briefs (not published)
+.internal/

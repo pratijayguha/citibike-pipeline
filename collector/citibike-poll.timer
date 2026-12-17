@@ -1,0 +1,8 @@
+[Unit]
+Description=Citi Bike GBFS snapshot every minute
+[Timer]
+OnCalendar=*:*:05
+Persistent=false
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

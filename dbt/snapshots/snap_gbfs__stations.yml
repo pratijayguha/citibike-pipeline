@@ -1,0 +1,23 @@
+snapshots:
+  - name: snap_gbfs__stations
+    description: >
+      Grain: one row per station version (SCD type 2). Tracks changes to station attributes
+      (name, short_name, rounded coordinates, capacity, region, charging) captured from the latest
+      GBFS station_information poll. History starts when the snapshot first runs; see
+      int_station_history_rebuilt for the backfill from raw polls. Stations that disappear from
+      the feed are closed via hard_deletes: invalidate. Current rows carry dbt_valid_to = 9999-12-31.
+    relation: ref('int_station_information_latest')
+    config:
+      schema: snapshots
+      unique_key: station_id
+      strategy: check
+      check_cols:
+        - station_name
+        - short_name
+        - latitude
+        - longitude
+        - capacity
+        - region_id
+        - has_charging
+      hard_deletes: invalidate
+      dbt_valid_to_current: "timestamp('9999-12-31')"

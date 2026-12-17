@@ -1,0 +1,269 @@
+version: 2
+
+models:
+  - name: mart_demand_availability_gap
+    description: >
+      Grain: one row per station per hour of week (day_of_week 1 = Mon .. 7 = Sun, New York local hour). Joins observed availability (live
+      GBFS) to expected demand (same-season trip history) to estimate demand lost to empty and full docks. est_lost_departures = expected
+      departures x share of the hour the station was empty; it assumes demand is spread evenly within the hour and that a rider who finds
+      an empty dock does not ride from this station.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, day_of_week, hour_of_day]
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - not_null
+      - name: short_name
+        description: "Short station code (null if the station left the feed)."
+        data_type: string
+      - name: station_name
+        description: "Station display name."
+        data_type: string
+      - name: borough
+        description: "Borough of the station."
+        data_type: string
+      - name: day_of_week
+        description: "ISO day of week, local time: 1 = Monday .. 7 = Sunday."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 7}
+      - name: hour_of_day
+        description: "Local hour of day, 0-23."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 23}
+      - name: is_weekend
+        description: "True for Saturday and Sunday."
+        data_type: bool
+      - name: is_rush_hour
+        description: "True on weekdays inside the am_rush or pm_rush window."
+        data_type: bool
+      - name: observed_hours
+        description: "Number of distinct live hours observed in this hour-of-week cell, in hours."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: is_low_sample
+        description: "True when observed_hours is below var min_observed_hours."
+        data_type: bool
+      - name: minutes_observed
+        description: "Observed minutes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_in_service
+        description: "Observed in-service minutes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_empty
+        description: "Observed empty minutes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_full
+        description: "Observed full minutes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: pct_time_empty
+        description: "Share of in-service minutes empty, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: pct_time_full
+        description: "Share of in-service minutes full, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: expected_departures
+        description: "Expected departures in one occurrence of this hour of week, in trips (0 when no trip history)."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: expected_arrivals
+        description: "Expected arrivals in one occurrence of this hour of week, in trips (0 when no trip history)."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: has_trip_history
+        description: "True when a demand baseline row exists for this station and hour of week."
+        data_type: bool
+      - name: est_lost_departures
+        description: "Estimated departures lost to empty docks per occurrence: expected_departures x pct_time_empty, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: est_blocked_arrivals
+        description: "Estimated arrivals blocked by full docks per occurrence: expected_arrivals x pct_time_full, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+
+  - name: mart_rebalancing_need
+    description: >
+      Grain: one row per current station (dim_station_current). Where should trucks go? Combines structural imbalance from trip history
+      (expected net flow in the weekday AM and PM rush), observed failure from live GBFS (share of in-service time empty or full), and the
+      price of failure (estimated lost departures plus blocked arrivals per week), plus what trucks already do there (inferred rebalancing
+      events per day and empty time around drop-offs).
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station_current')
+                field: station_id
+      - name: short_name
+        description: "Short station code."
+        data_type: string
+      - name: station_name
+        description: "Station display name."
+        data_type: string
+      - name: borough
+        description: "Borough of the station."
+        data_type: string
+      - name: latitude
+        description: "Latitude in decimal degrees."
+        data_type: float64
+      - name: longitude
+        description: "Longitude in decimal degrees."
+        data_type: float64
+      - name: capacity
+        description: "Dock capacity, in docks."
+        data_type: int64
+      - name: days_observed
+        description: "Distinct service dates with live observations, in days."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: pct_time_empty
+        description: "Share of in-service time empty over all observed hours, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: pct_time_full
+        description: "Share of in-service time full over all observed hours, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: rush_pct_time_empty
+        description: "Share of in-service time empty in rush hours, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: rush_pct_time_full
+        description: "Share of in-service time full in rush hours, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: weekday_am_net_flow
+        description: "Expected net flow (arrivals minus departures) per weekday AM rush, in bikes. Negative drains the station."
+        data_type: float64
+      - name: weekday_pm_net_flow
+        description: "Expected net flow per weekday PM rush, in bikes. Negative drains the station."
+        data_type: float64
+      - name: expected_daily_departures
+        description: "Expected departures per average day, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: expected_daily_arrivals
+        description: "Expected arrivals per average day, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: est_lost_departures_per_week
+        description: "Estimated departures lost to empty docks per week, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: est_blocked_arrivals_per_week
+        description: "Estimated arrivals blocked by full docks per week, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: rebalancing_drop_offs
+        description: "Inferred truck drop-off events at the station, in events."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: rebalancing_pick_ups
+        description: "Inferred truck pick-up events at the station, in events."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: rebalancing_events_per_day
+        description: "Inferred rebalancing events per observed day, in events per day."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: empty_minutes_before_drop_offs
+        description: "Total empty minutes in the hour before drop-offs, in minutes (null without drop-offs)."
+        data_type: int64
+      - name: empty_minutes_after_drop_offs
+        description: "Total empty minutes in the hour after drop-offs, in minutes (null without drop-offs)."
+        data_type: int64
+      - name: riders_affected_per_week
+        description: "est_lost_departures_per_week + est_blocked_arrivals_per_week, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: recommended_action
+        description: "no action when riders affected < 1, add bikes when lost departures dominate, otherwise clear docks."
+        data_type: string
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['no action', 'add bikes', 'clear docks']
+      - name: rush_pattern
+        description: "Structural rush pattern from expected net flow: stock before am rush, clear before am rush, stock before pm rush, clear before pm rush, or balanced."
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['stock before am rush', 'clear before am rush', 'stock before pm rush', 'clear before pm rush', 'balanced']
+      - name: need_rank
+        description: "Rank by riders_affected_per_week, 1 = highest need (ties share a rank)."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}

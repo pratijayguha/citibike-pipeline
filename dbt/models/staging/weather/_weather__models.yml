@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: stg_weather__hourly
+    description: >
+      Grain: one row per UTC hour (observed_at). Open-Meteo hourly weather for NYC,
+      deduplicated keeping the latest fetch.
+    columns:
+      - name: observed_at
+        description: Start of the observed hour, UTC.
+        data_tests: [unique, not_null]
+      - name: observed_hour_local
+        description: Same hour as NYC wall-clock DATETIME.
+      - name: temperature_c
+        description: Air temperature at 2 m, degrees C.
+      - name: apparent_temperature_c
+        description: Apparent temperature, degrees C.
+      - name: precipitation_mm
+        description: Total precipitation, mm.
+      - name: rain_mm
+        description: Rain, mm.
+      - name: snowfall_cm
+        description: Snowfall, cm.
+      - name: wind_speed_kmh
+        description: Wind speed at 10 m, km/h.
+      - name: wind_gusts_kmh
+        description: Wind gusts at 10 m, km/h.
+      - name: weather_code
+        description: WMO weather code.
+      - name: cloud_cover_pct
+        description: Cloud cover, percent.
+      - name: relative_humidity_pct
+        description: Relative humidity, percent.
+      - name: source
+        description: Data source label.

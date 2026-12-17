@@ -1,0 +1,167 @@
+version: 2
+
+models:
+  - name: dim_station
+    description: >
+      Grain: one row per station version (SCD type 2), keyed by (station_id, valid_from). Built from
+      snap_gbfs__stations. valid_to is 9999-12-31 23:59:59 for the current version. Borough is an
+      approximation from lat/lon.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, valid_from]
+      - dbt_utils.mutually_exclusive_ranges:
+          arguments:
+            lower_bound_column: valid_from
+            upper_bound_column: valid_to
+            partition_by: station_id
+            gaps: allowed
+    columns:
+      - name: station_key
+        description: Surrogate key of station_id and valid_from.
+        data_type: string
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: GBFS station id (UUID-like).
+        data_type: string
+        data_tests: [not_null]
+      - name: short_name
+        description: Short code that equals trip start/end_station_id.
+        data_type: string
+        data_tests: [not_null]
+      - name: station_name
+        description: Station display name.
+        data_type: string
+      - name: latitude
+        description: Latitude rounded to 5 dp.
+        data_type: float64
+      - name: longitude
+        description: Longitude rounded to 5 dp.
+        data_type: float64
+      - name: capacity
+        description: Dock capacity reported by the feed.
+        data_type: int64
+      - name: region_id
+        description: GBFS region id.
+        data_type: string
+      - name: has_charging
+        description: True when the station reports charging support.
+        data_type: bool
+      - name: borough
+        description: NYC borough from a point-in-polygon test on Census county boundaries (seed nyc_boroughs); 'Outside NYC' otherwise.
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Manhattan, Brooklyn, Queens, Bronx, Staten Island, Outside NYC]
+      - name: valid_from
+        description: UTC timestamp this version became valid (snapshot capture time).
+        data_type: timestamp
+        data_tests: [not_null]
+      - name: valid_to
+        description: UTC timestamp this version stopped being valid; 9999-12-31 23:59:59 for the current version.
+        data_type: timestamp
+        data_tests: [not_null]
+      - name: is_current
+        description: True for the current version of a station.
+        data_type: bool
+      - name: version_number
+        description: 1-based version counter per station ordered by valid_from.
+        data_type: int64
+
+  - name: dim_station_current
+    description: >
+      Grain: one row per station_id, current version only. Convenience view of dim_station for
+      marts and the dashboard.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: station_id
+        description: GBFS station id.
+        data_type: string
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_station_information_latest')
+                field: station_id
+      - name: short_name
+        description: Short code that equals trip start/end_station_id.
+        data_type: string
+      - name: station_name
+        description: Station display name.
+        data_type: string
+      - name: latitude
+        description: Latitude rounded to 5 dp.
+        data_type: float64
+      - name: longitude
+        description: Longitude rounded to 5 dp.
+        data_type: float64
+      - name: capacity
+        description: Dock capacity.
+        data_type: int64
+      - name: region_id
+        description: GBFS region id.
+        data_type: string
+      - name: has_charging
+        description: Charging support flag.
+        data_type: bool
+      - name: borough
+        description: Approximate borough from lat/lon boxes.
+        data_type: string
+      - name: valid_from
+        description: UTC timestamp the current version became valid.
+        data_type: timestamp
+
+  - name: dim_pricing_plan
+    description: >
+      Grain: one row per pricing plan version (plan_id, valid_from). SCD2-style history rebuilt from hourly polls by
+      gaps-and-islands; resolution is the poll interval. BigQuery only.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [plan_id, valid_from]
+    columns:
+      - name: plan_id
+        data_type: string
+        description: "Pricing plan id."
+        data_tests:
+          - not_null
+      - name: valid_from
+        data_type: timestamp
+        description: "UTC poll time at which this version was first seen."
+        data_tests:
+          - not_null
+      - name: valid_to
+        data_type: timestamp
+        description: "UTC poll time at which the next version (or absence) was first seen; 9999-12-31 23:59:59 while current."
+        data_tests:
+          - not_null
+      - name: is_current
+        data_type: bool
+        description: "True when this version is in the latest poll."
+        data_tests:
+          - not_null
+      - name: plan_name
+        data_type: string
+        description: "Plan display name."
+      - name: price
+        data_type: numeric
+        description: "Plan price in currency units."
+      - name: currency
+        data_type: string
+        description: "ISO 4217 currency code."
+      - name: is_taxable
+        data_type: bool
+        description: "True when tax is added to the price."
+      - name: description
+        data_type: string
+        description: "Plan description text."
+      - name: per_min_pricing_json
+        data_type: string
+        description: "Per-minute pricing array as JSON text."

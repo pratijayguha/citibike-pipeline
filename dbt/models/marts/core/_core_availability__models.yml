@@ -1,0 +1,312 @@
+version: 2
+
+models:
+  - name: fct_station_availability_minute
+    description: >
+      Grain: one row per station per UTC minute in which the station appeared in at least one poll (periodic snapshot). Minutes with
+      no poll are absent; coverage is measured, not imputed (see mart_feed_coverage_hour). Insert-only incremental: within a batch the
+      latest poll in the minute wins and a minute already in the table is never replaced. Tests are windowed to the last 3 days in prod.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, minute_ts]
+          config:
+            where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+            tags: ['hourly']
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                tags: ['hourly']
+          - relationships:
+              arguments:
+                to: ref('dim_station_current')
+                field: station_id
+              config:
+                severity: warn
+                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minute_ts
+        description: "UTC minute of the observation (partition column)."
+        data_type: timestamp
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: polled_at
+        description: "UTC timestamp of the poll kept for this minute."
+        data_type: timestamp
+      - name: last_reported_at
+        description: "UTC timestamp of the station's last report; null when the feed sent the 1970 placeholder."
+        data_type: timestamp
+      - name: bikes_available
+        description: "Bikes available to rent (classic plus e-bikes), in bikes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config:
+                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                tags: ['hourly']
+      - name: ebikes_available
+        description: "E-bikes available to rent, in bikes."
+        data_type: int64
+      - name: classic_bikes_available
+        description: "Classic bikes available to rent (bikes_available minus e-bikes), in bikes."
+        data_type: int64
+      - name: bikes_disabled
+        description: "Disabled bikes at the station, in bikes."
+        data_type: int64
+      - name: docks_available
+        description: "Empty docks available for returns, in docks."
+        data_type: int64
+      - name: docks_disabled
+        description: "Out-of-service docks, in docks."
+        data_type: int64
+      - name: reported_capacity
+        description: "bikes_available + bikes_disabled + docks_available + docks_disabled, in docks."
+        data_type: int64
+      - name: is_installed
+        description: "True when the station is installed."
+        data_type: bool
+      - name: is_renting
+        description: "True when the station allows rentals."
+        data_type: bool
+      - name: is_returning
+        description: "True when the station accepts returns."
+        data_type: bool
+      - name: is_in_service
+        description: "True when installed and renting; denominator of the availability percentages."
+        data_type: bool
+      - name: is_empty
+        description: "True when in service (installed and renting) and no bikes are available: a rider finds none."
+        data_type: bool
+      - name: is_full
+        description: "True when installed and returning and no docks are available: a rider cannot return a bike. Uses is_returning, not is_renting."
+        data_type: bool
+      - name: is_ebike_empty
+        description: "True when in service and no e-bike is available (null e-bike count counts as zero)."
+        data_type: bool
+      - name: is_stale
+        description: "True when the station has not reported for more than 60 minutes (or never), so counts may be stale."
+        data_type: bool
+      - name: loaded_at
+        description: "UTC timestamp the underlying raw file was loaded; the incremental watermark."
+        data_type: timestamp
+
+  - name: fct_station_availability_hour
+    description: >
+      Grain: one row per station per UTC hour (hour_start), with the New York wall-clock hour and service date alongside. Rollup of
+      fct_station_availability_minute, rebuilt for the last few local days each daily run (insert_overwrite by service_date). Tests are
+      windowed to the last 3 days in prod.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, hour_start]
+          config:
+            where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: hour_start
+        description: "UTC start of the hour."
+        data_type: timestamp
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: hour_start_local
+        description: "New York wall-clock start of the hour."
+        data_type: datetime
+      - name: service_date
+        description: "New York calendar date of the hour (partition column)."
+        data_type: date
+      - name: minutes_observed
+        description: "Minutes of the hour with at least one poll, in minutes (max 60)."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minutes_in_service
+        description: "Observed minutes in which the station was installed and renting, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minutes_empty
+        description: "Observed minutes with no bikes available while in service, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minutes_full
+        description: "Observed minutes with no free docks while accepting returns, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minutes_unavailable
+        description: "In-service minutes that were empty or full, counted once per minute (a minute that is both counts once), in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minutes_ebike_empty
+        description: "Observed in-service minutes with no e-bike available, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: minutes_stale
+        description: "Observed minutes in which the station's last report was over an hour old, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+              config:
+                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: avg_bikes_available
+        description: "Average bikes available over the observed minutes, in bikes."
+        data_type: float64
+      - name: avg_ebikes_available
+        description: "Average e-bikes available over the observed minutes, in bikes."
+        data_type: float64
+      - name: avg_docks_available
+        description: "Average empty docks over the observed minutes, in docks."
+        data_type: float64
+      - name: min_bikes_available
+        description: "Minimum bikes available in the hour, in bikes."
+        data_type: int64
+      - name: max_bikes_available
+        description: "Maximum bikes available in the hour, in bikes."
+        data_type: int64
+      - name: max_reported_capacity
+        description: "Maximum reported capacity (bikes + disabled + docks) in the hour, in docks."
+        data_type: int64
+
+  - name: fct_rebalancing_events
+    description: >
+      Grain: one row per inferred rebalancing visit to a station: a run of qualifying same-direction jumps, each within var
+      rebalance_visit_gap_minutes of the previous. A qualifying jump is at least
+      var rebalance_min_bikes between reports no more than var rebalance_max_gap_minutes apart is likely a truck or valet (drop_off when bikes
+      rise, pick_up when they fall). Jumps while not fully in service, or coinciding with similar disabled-bike/dock changes, are excluded.
+      An inference with false positives (group rides) and false negatives (small top-ups). Effect columns compare empty/full minutes in the hour
+      before and after each event.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: rebalancing_event_id
+        description: "Surrogate key of (station_id, event_at)."
+        data_type: string
+        data_tests:
+          - unique
+          - not_null
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - not_null
+      - name: event_at
+        description: "UTC timestamp of the first report showing a jump in this visit."
+        data_type: timestamp
+      - name: event_at_local
+        description: "New York wall-clock time of the event."
+        data_type: datetime
+      - name: event_date
+        description: "New York date of the event (partition column)."
+        data_type: date
+      - name: event_type
+        description: "drop_off when bikes rose, pick_up when they fell."
+        data_type: string
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['drop_off', 'pick_up']
+      - name: bikes_before
+        description: "Bikes available just before the visit, in bikes."
+        data_type: int64
+      - name: bikes_after
+        description: "Bikes available at the end of the visit, in bikes."
+        data_type: int64
+      - name: bikes_delta
+        description: "bikes_after minus bikes_before, in bikes (signed)."
+        data_type: int64
+      - name: bikes_moved
+        description: "Net bikes added or removed by the visit (absolute), in bikes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: jump_count
+        description: "Number of qualifying jumps merged into this visit."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: visit_minutes
+        description: "Minutes from the report before the first jump to the last jump, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: empty_minutes_hour_before
+        description: "Empty minutes in the hour before the event, in minutes. Null if no minute data joined."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: empty_minutes_hour_after
+        description: "Empty minutes in the hour after the visit ended, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: full_minutes_hour_before
+        description: "Full minutes in the hour before the event, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: full_minutes_hour_after
+        description: "Full minutes in the hour after the event, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: observed_minutes_before
+        description: "Minutes with a poll in the hour before the event, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: observed_minutes_after
+        description: "Minutes with a poll in the hour after the event, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}

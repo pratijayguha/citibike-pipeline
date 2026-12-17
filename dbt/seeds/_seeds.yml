@@ -1,0 +1,30 @@
+version: 2
+
+seeds:
+  - name: us_holidays
+    description: "Grain: one row per US federal holiday date (observed), 2025-11-01 to 2027-12-31."
+    config:
+      column_types: {date: date, holiday_name: string}
+    columns:
+      - name: date
+        description: Observed holiday date.
+        data_tests: [unique, not_null]
+      - name: holiday_name
+        description: Holiday name.
+        data_tests: [not_null]
+  - name: nyc_boroughs
+    description: >
+      Grain: one row per NYC borough. Boundaries are the five NYC counties from
+      bigquery-public-data.geo_us_boundaries.counties (US Census), simplified to 30 m
+      with ST_SIMPLIFY and stored as WKT, because that public dataset lives in the US
+      multi-region and cannot be joined from us-east1.
+    config:
+      column_types: {borough: string, county_name: string, boundary_wkt: string}
+    columns:
+      - name: borough
+        description: Borough name.
+        data_tests: [unique, not_null]
+      - name: county_name
+        description: Census county name (New York = Manhattan, Kings = Brooklyn, Richmond = Staten Island).
+      - name: boundary_wkt
+        description: Simplified boundary polygon as WKT.

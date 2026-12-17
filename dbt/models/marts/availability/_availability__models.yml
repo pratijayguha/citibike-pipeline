@@ -1,0 +1,333 @@
+version: 2
+
+models:
+  - name: mart_station_day_availability
+    description: >
+      Grain: one row per station per New York service date. How many minutes a day each station fails riders. Percentages use in-service
+      minutes as the denominator: a closed station (not installed or not renting) is not failing riders, it is closed.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, service_date]
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - not_null
+      - name: service_date
+        description: "New York calendar date."
+        data_type: date
+        data_tests:
+          - not_null
+      - name: minutes_observed
+        description: "Minutes of the day with a poll, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: minutes_in_service
+        description: "Observed minutes installed and renting, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_empty
+        description: "Observed in-service minutes with no bikes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_full
+        description: "Observed minutes with no free docks while accepting returns, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_ebike_empty
+        description: "Observed in-service minutes with no e-bike, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_stale
+        description: "Observed minutes with a stale station report (over an hour old), in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_unavailable
+        description: "In-service minutes that were empty or full, each minute counted once, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: pct_time_empty
+        description: "Share of in-service minutes the station was empty, 0-1 (null when never in service)."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: pct_time_full
+        description: "Share of in-service minutes the station was full, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: pct_time_unavailable
+        description: "minutes_unavailable / minutes_in_service, share 0-1. A minute that is both empty and full (every bike and dock disabled) counts once."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: meets_availability_sla
+        description: "True when the station was in service and unavailable for less than var sla_max_unavailable_share of in-service minutes."
+        data_type: bool
+      - name: observed_share_of_day
+        description: "Share of the local day (23, 24 or 25 hours) the feed observed the station, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: avg_bikes_available
+        description: "Average bikes available, weighted by observed minutes, in bikes."
+        data_type: float64
+      - name: avg_ebikes_available
+        description: "Average e-bikes available, weighted by observed minutes, in bikes."
+        data_type: float64
+      - name: ebike_share_of_available
+        description: "avg_ebikes_available / avg_bikes_available, share 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: min_bikes_available
+        description: "Minimum bikes available during the day, in bikes."
+        data_type: int64
+      - name: max_bikes_available
+        description: "Maximum bikes available during the day, in bikes."
+        data_type: int64
+      - name: max_reported_capacity
+        description: "Maximum reported capacity (bikes + disabled + docks) during the day, in docks."
+        data_type: int64
+
+  - name: mart_system_availability_5min
+    description: >
+      Grain: one row per 5-minute slot (UTC slot_start) for the whole system. Counts are averages over the minutes of the slot, so
+      stations_empty = 120 means on average 120 stations were empty during those five minutes (the 5-minute reporting grid, decision D11).
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: slot_start
+        description: "UTC start of the 5-minute slot."
+        data_type: timestamp
+        data_tests:
+          - unique
+          - not_null
+      - name: slot_start_local
+        description: "New York wall-clock start of the slot."
+        data_type: datetime
+      - name: service_date
+        description: "New York calendar date of the slot (partition column)."
+        data_type: date
+      - name: minutes_observed
+        description: "Minutes of the slot with at least one station polled, in minutes (max 5)."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 5}
+      - name: stations_observed
+        description: "Average number of stations observed per minute, in stations."
+        data_type: float64
+      - name: stations_in_service
+        description: "Average number of stations in service per minute, in stations."
+        data_type: float64
+      - name: stations_empty
+        description: "Average number of empty stations per minute, in stations."
+        data_type: float64
+      - name: stations_full
+        description: "Average number of full stations per minute, in stations."
+        data_type: float64
+      - name: stations_ebike_empty
+        description: "Average number of stations with no e-bike per minute, in stations."
+        data_type: float64
+      - name: pct_stations_empty
+        description: "Share of in-service stations that were empty, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: pct_stations_full
+        description: "Share of in-service stations that were full, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: bikes_available
+        description: "Average total bikes available system-wide per minute, in bikes."
+        data_type: float64
+      - name: ebikes_available
+        description: "Average total e-bikes available system-wide per minute, in bikes."
+        data_type: float64
+      - name: docks_available
+        description: "Average total empty docks system-wide per minute, in docks."
+        data_type: float64
+
+  - name: mart_feed_coverage_hour
+    description: >
+      Grain: one row per UTC hour since the first poll (var live_start_date). Pipeline observability: how many of the hour's 60 minutes had
+      at least one station_status poll, and from which feed (Railway poller at second :30, PC backup at :05; decision D10). Built from the
+      load ledger, so it is tiny and cheap.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: hour_start
+        description: "UTC start of the hour."
+        data_type: timestamp
+        data_tests:
+          - unique
+          - not_null
+      - name: hour_start_local
+        description: "New York wall-clock start of the hour."
+        data_type: datetime
+      - name: minutes_polled
+        description: "Distinct minutes of the hour with at least one poll, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: minutes_missing
+        description: "60 minus minutes_polled, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: minutes_polled_railway
+        description: "Distinct minutes covered by the Railway poller, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: minutes_polled_pc_backup
+        description: "Distinct minutes covered by the PC backup collector, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: files_loaded
+        description: "Number of station_status files loaded in the hour, in files."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: avg_stations_per_poll
+        description: "Average number of stations per loaded file, in stations (null when no files)."
+        data_type: float64
+
+  - name: mart_rush_hour_stockouts
+    description: >
+      Grain: one row per station per workday (New York date) per rush period (am / pm). Rush windows come from vars am_rush and pm_rush;
+      workdays exclude weekends and US federal holidays (dim_date.is_workday). est_lost_departures prices each empty minute with the
+      station's expected departures for that hour (same-season trip history, see int_station_demand_baseline).
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, service_date, rush_period]
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+        data_type: string
+        data_tests:
+          - not_null
+      - name: service_date
+        description: "New York workday date."
+        data_type: date
+        data_tests:
+          - not_null
+      - name: rush_period
+        description: "Rush period: am or pm."
+        data_type: string
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['am', 'pm']
+      - name: hours_observed
+        description: "Number of rush-period hours with observations, in hours."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: minutes_observed
+        description: "Observed minutes in the rush period, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: minutes_in_service
+        description: "Observed in-service minutes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_empty
+        description: "Observed in-service minutes with no bikes, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: minutes_full
+        description: "Observed minutes with no free docks, in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: pct_time_empty
+        description: "Share of in-service minutes empty, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: pct_time_full
+        description: "Share of in-service minutes full, 0-1."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: had_stockout
+        description: "True when the station was empty or full for at least one minute in the period."
+        data_type: bool
+      - name: expected_departures
+        description: "Expected departures over the period's hours from the demand baseline, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: expected_arrivals
+        description: "Expected arrivals over the period's hours from the demand baseline, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: est_lost_departures
+        description: "Estimated departures lost to empty docks: expected departures x share of hour empty, summed over hours, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: est_blocked_arrivals
+        description: "Estimated arrivals blocked by full docks: expected arrivals x share of hour full, summed over hours, in trips."
+        data_type: float64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: stockout_rank
+        description: "Rank within (service_date, rush_period) by est_lost_departures + est_blocked_arrivals, 1 = worst."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}

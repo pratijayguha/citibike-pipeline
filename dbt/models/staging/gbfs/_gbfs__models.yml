@@ -1,0 +1,330 @@
+version: 2
+
+models:
+  - name: stg_gbfs__station_status
+    description: >
+      Grain: one row per station per poll (source file). Typed and renamed only; no window functions so BigQuery can
+      push incremental filters down to raw. A file loaded twice is deduplicated downstream (consumers dedupe on
+      (station_id, minute) or (station_id, last_reported). View over raw, so every test scans raw: keep tests minimal.
+    columns:
+      - name: station_id
+        description: "GBFS station id (UUID-like string)."
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ \"polled_at >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: polled_at
+        description: "UTC timestamp of the poll (the snapshot time of the source file)."
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ \"polled_at >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+      - name: polled_minute
+        description: "polled_at truncated to the UTC minute."
+      - name: last_reported_at
+        description: "UTC timestamp of the station's last report to the feed. Null when the feed sends the 1970 placeholder for stations that never reported."
+      - name: last_reported_epoch
+        description: "Raw last_reported value in epoch seconds, as sent by the feed (including the 86400 placeholder)."
+      - name: bikes_available
+        description: "Bikes available to rent (classic plus e-bikes), in bikes."
+      - name: ebikes_available
+        description: "E-bikes available to rent, in bikes. Null if the feed omits it."
+      - name: classic_bikes_available
+        description: "bikes_available minus e-bikes, in bikes."
+      - name: bikes_disabled
+        description: "Bikes at the station that are disabled and cannot be rented, in bikes."
+      - name: docks_available
+        description: "Empty docks available to return a bike to, in docks."
+      - name: docks_disabled
+        description: "Docks that are out of service, in docks."
+      - name: is_installed
+        description: "True when the station is installed (physically in place)."
+      - name: is_renting
+        description: "True when the station is currently allowing rentals."
+      - name: is_returning
+        description: "True when the station is currently accepting returns."
+      - name: feed_updated_at
+        description: "UTC timestamp the feed file says it was last updated."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__station_information
+    description: >
+      Grain: one row per (source file, station) = one station per hourly poll. Typed and renamed only; deduplicated per source file.
+    columns:
+      - name: station_id
+        description: "GBFS station id (UUID-like string)."
+        data_tests:
+          - not_null
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: station_name
+        description: "Station display name, trimmed."
+      - name: short_name
+        description: "Short station code, trimmed; equals start/end_station_id in the monthly trip files (e.g. '6140.05')."
+      - name: latitude
+        description: "Station latitude in decimal degrees."
+      - name: longitude
+        description: "Station longitude in decimal degrees."
+      - name: region_id
+        description: "GBFS region id."
+      - name: capacity
+        description: "Dock capacity reported by the feed, in docks."
+      - name: has_charging
+        description: "True when the station reports charging support (false when absent)."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__system_alerts
+    description: >
+      Grain: one row per (source file, alert). The feed is usually empty, so this model usually has no rows.
+    columns:
+      - name: alert_id
+        description: "GBFS alert id."
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+      - name: alert_type
+        description: "GBFS alert type (e.g. station_closure, system_closure, other)."
+      - name: station_ids_json
+        description: "JSON array (as a string) of station ids the alert applies to."
+      - name: summary
+        description: "Short alert summary text."
+      - name: description
+        description: "Long alert description text."
+      - name: times_json
+        description: "JSON array (as a string) of start/end times the alert is active."
+      - name: alert_updated_at
+        description: "UTC timestamp the alert was last updated."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__ebikes_at_stations
+    description: >
+      Grain: one row per poll (source file) of the GBFS 1.1 ebikes_at_stations feed. Stations are not unnested (no schema published, D28). BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: feed_version
+        description: "GBFS version the feed reports (1.1)."
+      - name: station_count
+        description: "Number of stations in the feed document (count of stations)."
+        data_tests:
+          - not_null
+      - name: stations_json
+        description: "The stations array as JSON; empty array today."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__system_pricing_plans
+    description: >
+      Grain: one row per pricing plan per poll. BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file, plan_id]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: plan_id
+        description: "Pricing plan id."
+        data_tests:
+          - not_null
+      - name: plan_name
+        description: "Plan display name."
+      - name: currency
+        description: "ISO 4217 currency code."
+      - name: price
+        description: "Plan price in currency units (feed sends a string; cast to numeric)."
+      - name: is_taxable
+        description: "True when tax is added to the price."
+      - name: description
+        description: "Plan description text."
+      - name: per_min_pricing_json
+        description: "Per-minute pricing array as JSON, null if absent."
+      - name: per_km_pricing_json
+        description: "Per-kilometre pricing array as JSON, null if absent (not sent today)."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__vehicle_types
+    description: >
+      Grain: one row per vehicle type per poll. BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file, vehicle_type_id]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: vehicle_type_id
+        description: "Vehicle type id."
+        data_tests:
+          - not_null
+      - name: form_factor
+        description: "GBFS form factor, such as bicycle."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['bicycle', 'cargo_bicycle', 'car', 'moped', 'scooter_standing', 'scooter_seated', 'other']
+              config:
+                severity: warn
+      - name: propulsion_type
+        description: "GBFS propulsion type, such as human or electric_assist."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['human', 'electric_assist', 'electric', 'combustion', 'combustion_diesel', 'hybrid', 'plug_in_hybrid', 'hydrogen_fuel_cell']
+              config:
+                severity: warn
+      - name: max_range_meters
+        description: "Maximum range on a full charge, in meters; null for human-powered vehicles."
+      - name: name
+        description: "Vehicle type display name if the feed sends one (not today)."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__system_regions
+    description: >
+      Grain: one row per region per poll. BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file, region_id]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: region_id
+        description: "Region id."
+        data_tests:
+          - not_null
+      - name: region_name
+        description: "Region display name."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__system_information
+    description: >
+      Grain: one row per poll (source file) of system_information. Only fields the feed sends. BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: system_id
+        description: "System id (lyft_nyc)."
+        data_tests:
+          - not_null
+      - name: system_name
+        description: "System name."
+      - name: operator
+        description: "Operator name."
+      - name: timezone
+        description: "IANA time zone of the system."
+      - name: language
+        description: "Primary language code."
+      - name: url
+        description: "System website."
+      - name: purchase_url
+        description: "URL to buy an access plan."
+      - name: start_date
+        description: "Date the system launched."
+      - name: feed_version
+        description: "GBFS version the feed reports."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__system_hours
+    description: >
+      Grain: one row per rental_hours entry per poll. Empty while the feed sends an empty list (24/7). BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file, days_json, user_types_json, start_time]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: user_types_json
+        description: "Array of user types the hours apply to, as JSON."
+      - name: days_json
+        description: "Array of days the hours apply to, as JSON."
+      - name: start_time
+        description: "Start time of day as sent (HH:MM:SS string)."
+      - name: end_time
+        description: "End time of day as sent (HH:MM:SS string)."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."
+
+  - name: stg_gbfs__system_calendar
+    description: >
+      Grain: one row per calendar entry per poll. BigQuery only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source_file, start_year, start_month, start_day, end_month, end_day]
+    columns:
+      - name: polled_at
+        description: "UTC timestamp of the poll (snapshot time of the source file)."
+        data_tests:
+          - not_null
+      - name: start_month
+        description: "First month of operation, 1-12."
+        data_tests:
+          - not_null
+      - name: start_day
+        description: "First day of the start month, 1-31."
+        data_tests:
+          - not_null
+      - name: end_month
+        description: "Last month of operation, 1-12."
+        data_tests:
+          - not_null
+      - name: end_day
+        description: "Last day of the end month, 1-31."
+        data_tests:
+          - not_null
+      - name: start_year
+        description: "Start year; null if not sent."
+      - name: end_year
+        description: "End year; null if not sent."
+      - name: source_file
+        description: "Name of the raw file this row came from."
+      - name: loaded_at
+        description: "UTC timestamp the raw file was loaded into BigQuery."

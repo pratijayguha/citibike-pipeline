@@ -1,0 +1,315 @@
+version: 2
+
+models:
+  - name: fct_trips
+    description: >
+      Grain: one row per ride_id (deduplicated, latest loaded_at wins). Incremental merge on ride_id, partitioned by month of started_at, clustered by station. is_valid_duration = duration between 60 s and 24 h inclusive.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: ride_id
+        description: Trip identifier.
+        data_type: string
+        data_tests:
+          - unique
+          - not_null
+      - name: started_at
+        description: Trip start, UTC.
+        data_type: timestamp
+        data_tests:
+          - not_null
+      - name: ended_at
+        description: Trip end, UTC.
+        data_type: timestamp
+        data_tests:
+          - not_null
+      - name: started_at_local
+        description: Trip start, NYC wall-clock.
+        data_type: datetime
+      - name: ended_at_local
+        description: Trip end, NYC wall-clock.
+        data_type: datetime
+      - name: start_date_local
+        description: NYC local date of the trip start.
+        data_type: date
+      - name: start_hour_local
+        description: NYC local hour of the trip start (0-23).
+        data_type: int64
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 23}
+      - name: start_station_short_name
+        description: Start station short_name; null when dockless.
+        data_type: string
+      - name: end_station_short_name
+        description: End station short_name; null when dockless.
+        data_type: string
+      - name: rideable_type
+        description: classic_bike or electric_bike.
+        data_type: string
+      - name: is_ebike
+        description: True for electric bikes.
+        data_type: bool
+      - name: member_type
+        description: Rider type (member or casual).
+        data_type: string
+      - name: duration_seconds
+        description: Trip duration in seconds (UTC difference); can be negative in bad rows.
+        data_type: int64
+      - name: duration_minutes
+        description: Trip duration in minutes, 2 decimals.
+        data_type: float64
+      - name: is_round_trip
+        description: Start and end station are the same.
+        data_type: bool
+      - name: is_valid_duration
+        description: Duration between 60 s and 24 h inclusive.
+        data_type: bool
+      - name: has_start_station
+        description: Start station id is present.
+        data_type: bool
+      - name: has_end_station
+        description: End station id is present.
+        data_type: bool
+      - name: loaded_at
+        description: When the row was loaded into raw (incremental watermark).
+        data_type: timestamp
+  - name: fct_station_hour_trips
+    description: >
+      Grain: one row per station short_name per UTC hour (hour_start). Demand fact from valid-duration trips with a station. Hours without activity have no row.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_short_name, hour_start]
+    columns:
+      - name: station_short_name
+        description: Station short_name (matches GBFS short_name).
+        data_type: string
+        data_tests:
+          - not_null
+      - name: hour_start
+        description: Start of the UTC hour.
+        data_type: timestamp
+        data_tests:
+          - not_null
+      - name: hour_start_local
+        description: Same hour as NYC wall-clock DATETIME.
+        data_type: datetime
+        data_tests:
+          - not_null
+      - name: departures
+        description: Trips starting at the station in the hour.
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: arrivals
+        description: Trips ending at the station in the hour.
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: net_flow
+        description: arrivals - departures.
+        data_type: int64
+      - name: ebike_departures
+        description: Departures on e-bikes.
+        data_type: int64
+      - name: member_departures
+        description: Departures by members.
+        data_type: int64
+      - name: casual_departures
+        description: Departures by casual riders.
+        data_type: int64
+      - name: ebike_arrivals
+        description: Arrivals on e-bikes.
+        data_type: int64
+  - name: dim_date
+    description: >
+      Grain: one row per calendar date, 2025-11-01 to 2027-12-31. Holidays from the us_holidays seed (US federal, observed dates).
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: date_day
+        description: Calendar date.
+        data_type: date
+        data_tests:
+          - unique
+          - not_null
+      - name: year
+        description: Year.
+        data_type: int64
+      - name: month
+        description: Month number 1-12.
+        data_type: int64
+      - name: month_name
+        description: Month name.
+        data_type: string
+      - name: day_of_month
+        description: Day of month.
+        data_type: int64
+      - name: day_of_week
+        description: ISO day of week, 1 = Monday to 7 = Sunday.
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 7}
+      - name: day_name
+        description: Day name.
+        data_type: string
+      - name: is_weekend
+        description: Saturday or Sunday.
+        data_type: bool
+      - name: iso_week
+        description: ISO week number.
+        data_type: int64
+      - name: is_us_holiday
+        description: US federal holiday (observed date).
+        data_type: bool
+      - name: holiday_name
+        description: Holiday name, null on other days.
+        data_type: string
+      - name: is_workday
+        description: Weekday and not a US holiday.
+        data_type: bool
+      - name: season
+        description: Meteorological season.
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['winter', 'spring', 'summer', 'fall']}
+  - name: dim_time_of_day
+    description: >
+      Grain: one row per minute of the day (0-1439). Rush parts use var am_rush / pm_rush; marts should apply rush only on workdays.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: minute_of_day
+        description: Minute since midnight, 0-1439.
+        data_type: int64
+        data_tests:
+          - unique
+          - not_null
+      - name: time_label
+        description: HH:MM label.
+        data_type: string
+      - name: hour
+        description: Hour 0-23.
+        data_type: int64
+      - name: minute
+        description: Minute 0-59.
+        data_type: int64
+      - name: five_min_slot
+        description: Five-minute slot 0-287.
+        data_type: int64
+      - name: five_min_label
+        description: HH:MM label of the five-minute slot start.
+        data_type: string
+      - name: fifteen_min_slot
+        description: Fifteen-minute slot 0-95.
+        data_type: int64
+      - name: day_part
+        description: night, am_rush, midday, pm_rush or evening.
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['night', 'am_rush', 'midday', 'pm_rush', 'evening']}
+      - name: is_rush_hour
+        description: True in am_rush or pm_rush. Rush applies to workdays only in marts.
+        data_type: bool
+  - name: dim_weather_hour
+    description: >
+      Grain: one row per UTC hour from stg_weather__hourly, with derived precipitation, snow, temperature band and weather label.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: observed_at
+        description: Start of the UTC hour.
+        data_type: timestamp
+        data_tests:
+          - unique
+          - not_null
+      - name: observed_hour_local
+        description: Same hour as NYC wall-clock DATETIME.
+        data_type: datetime
+      - name: temperature_c
+        description: Air temperature, C.
+        data_type: float64
+      - name: apparent_temperature_c
+        description: Apparent temperature, C.
+        data_type: float64
+      - name: precipitation_mm
+        description: Precipitation, mm.
+        data_type: float64
+      - name: rain_mm
+        description: Rain, mm.
+        data_type: float64
+      - name: snowfall_cm
+        description: Snowfall, cm.
+        data_type: float64
+      - name: wind_speed_kmh
+        description: Wind speed, km/h.
+        data_type: float64
+      - name: wind_gusts_kmh
+        description: Wind gusts, km/h.
+        data_type: float64
+      - name: weather_code
+        description: WMO weather code.
+        data_type: int64
+      - name: cloud_cover_pct
+        description: Cloud cover, percent.
+        data_type: int64
+      - name: relative_humidity_pct
+        description: Relative humidity, percent.
+        data_type: int64
+      - name: is_precipitating
+        description: precipitation_mm > 0.1.
+        data_type: bool
+      - name: is_snowing
+        description: snowfall_cm > 0.
+        data_type: bool
+      - name: temp_band
+        description: freezing (<0), cold (0-10), mild (10-20), warm (20-28), hot (>=28).
+        data_type: string
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['freezing', 'cold', 'mild', 'warm', 'hot']}
+      - name: weather_label
+        description: clear, cloudy, fog, drizzle, rain, snow, thunderstorm or other, from the WMO code.
+        data_type: string
+      - name: source
+        description: Data source label.
+        data_type: string
+  - name: metricflow_time_spine
+    description: >
+      Grain: one row per calendar day, 2025-11-01 to 2027-12-31. MetricFlow daily time spine.
+    config:
+      contract: {enforced: true}
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        description: Calendar date.
+        data_type: date
+        granularity: day
+        data_tests:
+          - unique
+          - not_null
+  - name: metricflow_time_spine_hour
+    description: >
+      Grain: one row per UTC hour, 2025-11-01 to 2027-12-31. MetricFlow hourly time spine.
+    config:
+      contract: {enforced: true}
+    time_spine:
+      standard_granularity_column: ts_hour
+    columns:
+      - name: ts_hour
+        description: Start of the UTC hour.
+        data_type: timestamp
+        granularity: hour
+        data_tests:
+          - unique
+          - not_null

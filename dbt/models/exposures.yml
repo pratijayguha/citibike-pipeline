@@ -1,0 +1,21 @@
+version: 2
+
+exposures:
+  - name: availability_dashboard
+    label: Citi Bike availability dashboard (Evidence)
+    type: dashboard
+    maturity: medium
+    url: "https://pratijayguha.github.io/citibike-pipeline/"
+    description: >
+      Evidence dashboard on station availability, rush-hour stockouts, demand gaps and rebalancing need.
+      The URL is a placeholder until the site is published.
+    owner:
+      name: Pratijay Guha
+    depends_on:
+      - ref('mart_station_day_availability')
+      - ref('mart_system_availability_5min')
+      - ref('mart_rush_hour_stockouts')
+      - ref('mart_demand_availability_gap')
+      - ref('mart_rebalancing_need')
+      - ref('mart_feed_coverage_hour')
+      - ref('dim_station_current')

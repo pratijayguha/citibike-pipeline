@@ -1,0 +1,69 @@
+name: citibike
+version: "0.2.0"
+config-version: 2
+profile: citibike
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+analysis-paths: ["analyses"]
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  require_explicit_package_overrides_for_builtin_materializations: false
+
+vars:
+  # Incremental availability models merge only into the last N days of the target
+  # (cheap MERGE). Data that arrives later than this needs `--vars '{backfill_from: YYYY-MM-DD}'`.
+  merge_window_days: 3
+  # Optional: rebuild incremental rows from this date (YYYY-MM-DD) instead of the watermark.
+  backfill_from: null
+  # Large-fact tests in prod only look at the last N days (decision D15).
+  test_window_days: 3
+  # CI builds only this many days of GBFS data (keeps CI to a few hundred MB scanned).
+  ci_days: 1
+  # CI builds trips from this date on (one month).
+  ci_trips_from: "2026-11-01"
+  # Live availability history starts here (first PC collector poll).
+  live_start_date: "2026-12-16"
+  # Rebalancing inference: a jump of at least this many bikes between consecutive reports.
+  rebalance_min_bikes: 5
+  rebalance_max_gap_minutes: 3
+  # Jumps in the same direction this close together are one visit.
+  rebalance_visit_gap_minutes: 10
+  # Trip-history months used as the demand baseline for the live (winter) period.
+  demand_baseline_months: [12, 1, 2]
+  # Station-hour-of-week cells with fewer observed hours than this are flagged low-sample.
+  min_observed_hours: 2
+  # Availability SLA: a station-day meets it when empty+full minutes are under this share of in-service minutes.
+  sla_max_unavailable_share: 0.05
+  # Weekday rush windows (local time, [start, end) hours).
+  am_rush: [7, 10]
+  pm_rush: [16, 19]
+
+models:
+  citibike:
+    +persist_docs: {relation: true, columns: true}
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
+
+snapshots:
+  citibike:
+    +schema: snapshots
+
+seeds:
+  citibike:
+    +schema: staging
+
+data_tests:
+  citibike:
+    +severity: error

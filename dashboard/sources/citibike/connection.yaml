@@ -1,0 +1,10 @@
+name: citibike
+type: bigquery
+options:
+  project_id: citibike-pipeline-517921
+  location: us-east1
+  authenticator: service-account
+  # client_email and private_key come from the environment:
+  #   EVIDENCE_SOURCE__citibike__client_email
+  #   EVIDENCE_SOURCE__citibike__private_key
+  # (see scripts/env_from_key.sh). Never put credentials in this file.

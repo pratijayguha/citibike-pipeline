@@ -1,0 +1,37 @@
+# Credentials come from the environment only; nothing secret lives in this file.
+# GOOGLE_APPLICATION_CREDENTIALS points at a service-account key file (never committed).
+citibike:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth            # uses GOOGLE_APPLICATION_CREDENTIALS
+      project: "{{ env_var('GCP_PROJECT', 'citibike-pipeline-517921') }}"
+      dataset: "{{ env_var('DBT_DEV_DATASET', 'dbt_dev') }}"
+      location: us-east1
+      threads: 8
+      job_execution_timeout_seconds: 600
+      maximum_bytes_billed: 20000000000   # 20 GB guardrail per query
+    ci:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'citibike-pipeline-517921') }}"
+      dataset: "{{ env_var('DBT_CI_DATASET', 'dbt_ci') }}"
+      location: us-east1
+      threads: 8
+      job_execution_timeout_seconds: 600
+      maximum_bytes_billed: 5000000000
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'citibike-pipeline-517921') }}"
+      dataset: marts
+      location: us-east1
+      threads: 8
+      job_execution_timeout_seconds: 900
+      maximum_bytes_billed: 20000000000
+    local:
+      # Offline dev and fast unit tests on DuckDB (decision D7).
+      type: duckdb
+      path: "{{ env_var('CITIBIKE_DUCKDB_PATH', '../data/warehouse/citibike.duckdb') }}"
+      threads: 4

@@ -1,0 +1,14 @@
+**
+!ingest/
+!dbt/
+!orchestration/dagster/
+!transform/requirements.txt
+**/__pycache__
+**/*.pyc
+dbt/target/
+dbt/target_*/
+dbt/logs/
+dbt/logs_*/
+dbt/dbt_packages/
+dbt/*.duckdb
+dbt/.user.yml

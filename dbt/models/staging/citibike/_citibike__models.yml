@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: stg_citibike__trips
+    description: >
+      Grain: one row per raw trip record. Typed and renamed raw.trips; no dedupe (a window
+      function would block partition pruning). Local times are NYC wall-clock DATETIMEs,
+      started_at/ended_at are the same instants in UTC.
+    columns:
+      - name: ride_id
+        description: Trip identifier (not guaranteed unique here; fct_trips dedupes).
+      - name: rideable_type
+        description: classic_bike or electric_bike.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['classic_bike', 'electric_bike']
+      - name: is_ebike
+        description: True when rideable_type is electric_bike.
+      - name: member_type
+        description: Rider type, member or casual.
+      - name: started_at_local
+        description: Trip start, NYC wall-clock DATETIME as in raw.
+      - name: ended_at_local
+        description: Trip end, NYC wall-clock DATETIME as in raw.
+      - name: started_at
+        description: Trip start as a UTC TIMESTAMP.
+      - name: ended_at
+        description: Trip end as a UTC TIMESTAMP.
+      - name: duration_seconds
+        description: Seconds between start and end (can be negative or very large in bad source rows).
+      - name: start_station_short_name
+        description: Start station short_name (equals GBFS short_name); null when dockless.
+      - name: start_station_name
+        description: Start station name.
+      - name: end_station_short_name
+        description: End station short_name; null when dockless.
+      - name: end_station_name
+        description: End station name.
+      - name: start_latitude
+        description: Start latitude.
+      - name: start_longitude
+        description: Start longitude.
+      - name: end_latitude
+        description: End latitude.
+      - name: end_longitude
+        description: End longitude.
+      - name: is_round_trip
+        description: True when start and end station are the same (false if either is missing).
+      - name: has_start_station
+        description: True when the start station id is present.
+      - name: has_end_station
+        description: True when the end station id is present.
+      - name: source_month
+        description: Month of the source file (string).
+      - name: loaded_at
+        description: When the row was loaded into raw (UTC).

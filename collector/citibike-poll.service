@@ -1,0 +1,5 @@
+[Unit]
+Description=Citi Bike GBFS snapshot
+[Service]
+Type=oneshot
+ExecStart=%h/Personal/Projects/citibike-pipeline/collector/poll.sh

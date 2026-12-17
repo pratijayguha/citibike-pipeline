@@ -1,0 +1,140 @@
+version: 2
+
+metrics:
+  - name: minutes_empty
+    label: Minutes empty
+    description: In-service station minutes with no bikes available to rent.
+    type: simple
+    type_params: {measure: minutes_empty}
+  - name: minutes_full
+    label: Minutes full
+    description: In-service station minutes with no free docks to return a bike.
+    type: simple
+    type_params: {measure: minutes_full}
+  - name: minutes_in_service
+    label: Minutes in service
+    description: Station minutes where the station was installed and renting.
+    type: simple
+    type_params: {measure: minutes_in_service}
+  - name: minutes_unavailable
+    label: Minutes unavailable
+    description: In-service station minutes that were empty or full.
+    type: simple
+    type_params: {measure: minutes_unavailable}
+  - name: station_days
+    label: Station-days
+    description: Number of station-days in scope.
+    type: simple
+    type_params: {measure: station_days}
+  - name: sla_station_days
+    label: Station-days meeting SLA
+    description: Station-days that met the availability SLA.
+    type: simple
+    type_params: {measure: sla_station_days}
+  - name: pct_time_empty
+    label: Share of time empty
+    description: Share of in-service time stations had no bikes available. Higher is worse for riders.
+    type: ratio
+    type_params: {numerator: minutes_empty, denominator: minutes_in_service}
+  - name: pct_time_full
+    label: Share of time full
+    description: Share of in-service time stations had no free docks. Higher is worse for riders returning bikes.
+    type: ratio
+    type_params: {numerator: minutes_full, denominator: minutes_in_service}
+  - name: pct_time_unavailable
+    label: Share of time unavailable
+    description: Share of in-service time stations were empty or full.
+    type: ratio
+    type_params: {numerator: minutes_unavailable, denominator: minutes_in_service}
+  - name: availability_sla_rate
+    label: Availability SLA rate
+    description: Share of station-days that met the 95% availability SLA (empty or full under 5% of in-service time).
+    type: ratio
+    type_params: {numerator: sla_station_days, denominator: station_days}
+
+  - name: trips
+    label: Trips
+    description: Number of Citi Bike trips started.
+    type: simple
+    type_params: {measure: trip_count}
+  - name: ebike_trips
+    label: E-bike trips
+    description: Number of trips taken on an e-bike.
+    type: simple
+    type_params: {measure: ebike_trip_count}
+  - name: member_trips
+    label: Member trips
+    description: Number of trips taken by annual members.
+    type: simple
+    type_params: {measure: member_trip_count}
+  - name: valid_trips
+    label: Valid trips
+    description: Trips lasting between 1 minute and 24 hours.
+    type: simple
+    type_params: {measure: valid_trip_count}
+  - name: total_ride_minutes
+    label: Total ride minutes
+    description: Total time riders spent on bikes, in minutes.
+    type: simple
+    type_params: {measure: total_duration_minutes}
+  - name: ebike_share
+    label: E-bike share of trips
+    description: Share of trips taken on an e-bike.
+    type: ratio
+    type_params: {numerator: ebike_trips, denominator: trips}
+  - name: member_share
+    label: Member share of trips
+    description: Share of trips taken by annual members.
+    type: ratio
+    type_params: {numerator: member_trips, denominator: trips}
+
+  - name: rebalancing_events
+    label: Rebalancing events
+    description: Number of detected bulk bike drop-offs or pick-ups by the operator.
+    type: simple
+    type_params: {measure: rebalancing_event_count}
+  - name: bikes_moved_by_rebalancing
+    label: Bikes moved by rebalancing
+    description: Total bikes moved in rebalancing events.
+    type: simple
+    type_params: {measure: bikes_moved}
+
+  - name: est_lost_departures
+    label: Estimated lost departures
+    description: Estimated rush-hour trips that could not start because the station was empty.
+    type: simple
+    type_params: {measure: est_lost_departures}
+  - name: est_blocked_arrivals
+    label: Estimated blocked arrivals
+    description: Estimated rush-hour trips that could not end because the station was full.
+    type: simple
+    type_params: {measure: est_blocked_arrivals}
+  - name: riders_affected
+    label: Riders affected by stockouts
+    description: Estimated rush-hour riders who could not start or finish a trip (lost departures plus blocked arrivals).
+    type: derived
+    type_params:
+      expr: est_lost_departures + est_blocked_arrivals
+      metrics:
+        - name: est_lost_departures
+        - name: est_blocked_arrivals
+
+saved_queries:
+  - name: daily_system_availability
+    label: Daily system availability
+    description: Daily share of time empty, full, and SLA attainment across the system.
+    query_params:
+      metrics: [pct_time_empty, pct_time_full, availability_sla_rate]
+      group_by: ["TimeDimension('metric_time', 'day')"]
+  - name: availability_by_borough
+    label: Availability by borough
+    description: Share of time empty and full by borough.
+    query_params:
+      metrics: [pct_time_empty, pct_time_full]
+      group_by: ["Dimension('station__borough')"]
+  - name: ebike_share_monthly
+    label: Monthly e-bike share
+    description: Trips and e-bike share of trips by month.
+    query_params:
+      metrics: [trips, ebike_share]
+      group_by: ["TimeDimension('metric_time', 'month')"]

@@ -1,0 +1,12 @@
+data/
+.venv/
+.git/
+.pytest_cache/
+**/__pycache__
+dbt/target*/
+dbt/logs*/
+dbt/dbt_packages/
+dbt/*.duckdb
+dashboard/
+docs/
+reports/

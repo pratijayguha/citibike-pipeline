@@ -1,0 +1,38 @@
+appearance:
+  default: light
+  switcher: false
+
+deployment:
+  # GitHub Pages project site: https://<owner>.github.io/citibike-pipeline/
+  basePath: /citibike-pipeline
+
+theme:
+  colorPalettes:
+    # Accent order: empty (orange), full (blue), then greys.
+    default:
+      light: ["#c2410c", "#1d4ed8", "#525252", "#a3a3a3", "#d4d4d4"]
+      dark: ["#fb923c", "#60a5fa", "#d4d4d4", "#737373", "#404040"]
+  colorScales:
+    # Sequential scales used by heatmaps and maps: light grey to the accent.
+    default:
+      light: ["#f5f5f4", "#c2410c"]
+      dark: ["#262626", "#fb923c"]
+  colors:
+    primary:
+      light: "#c2410c"
+      dark: "#fb923c"
+    accent:
+      light: "#1d4ed8"
+      dark: "#60a5fa"
+    base:
+      light: "#ffffff"
+      dark: "#0a0a0a"
+
+plugins:
+  components:
+    # This loads all of evidence's core charts and UI components
+    # You probably don't want to edit this dependency unless you know what you are doing
+    "@evidence-dev/core-components": {}
+
+  datasources:
+    "@evidence-dev/bigquery": {}

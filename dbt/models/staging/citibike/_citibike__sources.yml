@@ -1,0 +1,45 @@
+version: 2
+
+sources:
+  - name: citibike
+    description: Citi Bike monthly trip history files (NYC), loaded to BigQuery by the ingest job.
+    schema: raw
+    tables:
+      - name: trips
+        description: >
+          One row per trip file record. 46M rows, Dec 2025 to Nov 2026. MONTH-partitioned on
+          started_at and clustered by start/end station id. started_at/ended_at are NYC wall-clock
+          DATETIMEs. Duplicates across files are possible (dedupe happens in fct_trips).
+        columns:
+          - name: ride_id
+            description: Trip identifier from the source file.
+          - name: rideable_type
+            description: classic_bike or electric_bike.
+          - name: started_at
+            description: Trip start, NYC local wall-clock DATETIME.
+          - name: ended_at
+            description: Trip end, NYC local wall-clock DATETIME.
+          - name: start_station_name
+            description: Start station name; null for dockless starts.
+          - name: start_station_id
+            description: Start station short_name (matches GBFS short_name); may be null.
+          - name: end_station_name
+            description: End station name; null for dockless ends.
+          - name: end_station_id
+            description: End station short_name (matches GBFS short_name); may be null.
+          - name: start_lat
+            description: Start latitude.
+          - name: start_lng
+            description: Start longitude.
+          - name: end_lat
+            description: End latitude.
+          - name: end_lng
+            description: End longitude.
+          - name: member_casual
+            description: Rider type, member or casual.
+          - name: _source_file
+            description: Source file the row was loaded from.
+          - name: _source_month
+            description: Month of the source file (string).
+          - name: _loaded_at
+            description: Load timestamp (UTC).

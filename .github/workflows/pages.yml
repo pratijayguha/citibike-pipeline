@@ -1,0 +1,64 @@
+name: pages
+
+# Disabled until the repo is public (decision D12): manual trigger only, and the
+# deploy job additionally requires the repo variable PAGES_ENABLED == 'true'.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "0 7 * * *"   # daily 07:00 UTC
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-deploy:
+    if: ${{ vars.PAGES_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      # GCP_SA_JSON (repository secret) holds the service-account key JSON. The Evidence
+      # BigQuery source reads client_email and private_key from environment variables, so
+      # extract both with jq, mask them, then export them to later steps. Nothing is printed.
+      - name: Export BigQuery source credentials
+        env:
+          GCP_SA_JSON: ${{ secrets.GCP_SA_JSON }}
+        run: |
+          set +x
+          client_email="$(printf '%s' "$GCP_SA_JSON" | jq -r '.client_email')"
+          # Newlines escaped as \n; the connector converts them back.
+          private_key="$(printf '%s' "$GCP_SA_JSON" | jq -r '.private_key | gsub("\n"; "\\n")')"
+          echo "::add-mask::$client_email"
+          echo "::add-mask::$private_key"
+          echo "EVIDENCE_SOURCE__citibike__client_email=$client_email" >> "$GITHUB_ENV"
+          echo "EVIDENCE_SOURCE__citibike__private_key=$private_key" >> "$GITHUB_ENV"
+      - name: Install
+        working-directory: dashboard
+        run: npm ci
+      # project_id, location and authenticator are fixed in dashboard/sources/citibike/connection.yaml.
+      - name: Sources
+        working-directory: dashboard
+        run: npm run sources
+      - name: Build
+        working-directory: dashboard
+        run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dashboard/build
+      - id: deployment
+        uses: actions/deploy-pages@v4

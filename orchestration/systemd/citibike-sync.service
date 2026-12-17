@@ -1,0 +1,8 @@
+[Unit]
+Description=Sync PC collector GBFS files to GCS (backup feed, D10)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Personal/Projects/citibike-pipeline
+Environment=GOOGLE_APPLICATION_CREDENTIALS=%h/.config/citibike/gcp-sa.json
+ExecStart=%h/Personal/Projects/citibike-pipeline/.venv/bin/python ingest/sync_pc_to_gcs.py --days 2

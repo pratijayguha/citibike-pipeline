@@ -1,0 +1,142 @@
+version: 2
+
+models:
+  - name: int_station_information_latest
+    description: >
+      Grain: one row per station_id in the most recent GBFS station_information poll (ephemeral).
+      Source for snap_gbfs__stations; coordinates rounded to 5 dp.
+    columns:
+      - name: station_id
+        description: GBFS station id (UUID-like).
+        data_tests: [unique, not_null]
+      - name: short_name
+        description: Short station code that matches trip start/end_station_id.
+      - name: station_name
+        description: Station display name.
+      - name: latitude
+        description: Latitude rounded to 5 decimal places.
+      - name: longitude
+        description: Longitude rounded to 5 decimal places.
+      - name: capacity
+        description: Dock capacity reported by the feed.
+      - name: region_id
+        description: GBFS region id.
+      - name: has_charging
+        description: True when the station reports charging support.
+      - name: polled_at
+        description: UTC timestamp of the latest poll the row came from.
+
+  - name: int_station_history_rebuilt
+    description: >
+      Grain: one row per station version (SCD type 2), rebuilt with gaps-and-islands from all hourly
+      station_information polls. Backfill and cross-check for snap_gbfs__stations. valid_to is null for
+      current versions.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, valid_from]
+    columns:
+      - name: station_id
+        description: GBFS station id.
+        data_tests: [not_null]
+      - name: version_number
+        description: 1-based version counter per station, in time order (increments on change or reappearance).
+      - name: short_name
+        description: Short station code.
+      - name: station_name
+        description: Station display name.
+      - name: latitude
+        description: Latitude rounded to 5 dp.
+      - name: longitude
+        description: Longitude rounded to 5 dp.
+      - name: capacity
+        description: Dock capacity.
+      - name: region_id
+        description: GBFS region id.
+      - name: has_charging
+        description: Charging support flag.
+      - name: valid_from
+        description: First poll (UTC) of this version.
+        data_tests: [not_null]
+      - name: valid_to
+        description: First poll after this version ended; null for the current version.
+      - name: is_current
+        description: True when the station is in the latest poll with this version.
+
+  - name: int_station_status_changes
+    description: >
+      Grain: one row per (station_id, last_reported_at) = one distinct station report (ephemeral). Both feeds (Railway poller and
+      PC backup) and repeated polls of an unchanged report collapse here (decision D10); the first poll that saw the report is kept.
+      Only polls in the recent local-days window are read.
+    columns:
+      - name: station_id
+        description: "GBFS station id."
+      - name: last_reported_at
+        description: "UTC timestamp of the station's report; with station_id forms the key. Reports with a null timestamp are dropped."
+      - name: first_polled_at
+        description: "UTC timestamp of the first poll that saw this report."
+      - name: bikes_available
+        description: "Bikes available at the report, in bikes (any_value across duplicate polls)."
+      - name: ebikes_available
+        description: "E-bikes available at the report, in bikes."
+      - name: bikes_disabled
+        description: "Disabled bikes at the report, in bikes."
+      - name: docks_available
+        description: "Empty docks at the report, in docks."
+      - name: docks_disabled
+        description: "Disabled docks at the report, in docks."
+      - name: is_fully_in_service
+        description: "True when the station was installed, renting and returning at every poll of this report."
+
+  - name: int_station_demand_baseline
+    description: >
+      Grain: one row per (station_short_name, day_of_week, hour_of_day), New York local time. Expected trip demand per station by
+      hour of week from trip history in the baseline months (var demand_baseline_months, winter by default), because live availability
+      and trip history never overlap in time. expected_* = average trips in one occurrence of that hour of week = total trips / number
+      of such weekdays in the baseline months.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_short_name, day_of_week, hour_of_day]
+    columns:
+      - name: station_short_name
+        description: "Short station code; equals trip start/end_station_id and dim_station.short_name."
+        data_tests:
+          - not_null
+      - name: day_of_week
+        description: "ISO day of week, local time: 1 = Monday .. 7 = Sunday."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 7}
+      - name: hour_of_day
+        description: "Local hour of day, 0-23."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 23}
+      - name: baseline_days
+        description: "Number of this weekday in the baseline months within the trip history span, in days."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: baseline_departures
+        description: "Total trips starting at the station in this hour of week across the baseline months, in trips."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: baseline_arrivals
+        description: "Total trips ending at the station in this hour of week across the baseline months, in trips."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: expected_departures
+        description: "Expected departures in one occurrence of this hour of week (baseline_departures / baseline_days), in trips."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: expected_arrivals
+        description: "Expected arrivals in one occurrence of this hour of week (baseline_arrivals / baseline_days), in trips."
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: expected_net_flow
+        description: "Expected arrivals minus expected departures, in bikes per hour. Negative means the station drains, positive means it fills."

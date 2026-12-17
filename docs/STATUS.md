@@ -1,0 +1,89 @@
+# Status
+
+Last updated: 2026-12-16 23:40 UTC (phase 2). Everything planned for phase 2 is built and running. The open items are below.
+
+## Running
+- **Railway `poller`** (project `spirited-analysis`, production): always-on worker. It polls GBFS at second :30 of each minute and writes to `gs://citibike-raw-landing-dump/raw/gbfs/<feed>/dt=YYYY-MM-DD/`. Live since 2026-12-16 22:20 UTC, with a file in every minute so far (61 of 61, 22:21–23:21).
+  - Since 23:28 UTC it runs a separate schedule per feed (D31): `station_status` every minute, GBFS 1.1 `ebikes_at_stations` every 5 minutes (empty today; D28), and hourly `station_information`, `system_alerts`, `system_information`, `system_hours`, `system_calendar`, `system_regions`, `system_pricing_plans` and `vehicle_types` (D29).
+  - Only official GBFS endpoints are used (D27).
+- **Railway `transform`**: an hourly cron at :07 runs a one-shot Dagster job (`orchestration/dagster/run_once.py --job auto`). The first scheduled run, at 23:07 UTC, succeeded in 61 s.
+  - Every hour, `hourly_job`: load new GCS files → `fct_station_availability_minute` → ledger checks.
+  - At 06:00 UTC, `daily_job`: everything except the trip-history models, with every dbt test.
+  - At 06:00 UTC on the 2nd of each month, `full_job`: everything, including the trip-history models (D24).
+- **PC collector** `citibike-poll.timer` (backup, polls at :05): unchanged. It keeps running until Railway has 7 clean days, which earliest means 2026-12-23 22:20 UTC (D10).
+- **PC → GCS sync** `citibike-sync.timer`: every 15 minutes, uploads the last 2 day folders, skipping files already present.
+- **CI** (GitHub Actions) on every push and PR: pytest; `dbt build --target ci` into a per-run dataset (one day of GBFS, one month of trips) that is dropped afterwards; sqlfluff. It is green.
+
+## Done
+- Decisions D7–D31 are in `docs/decisions.md`. D27–D31 cover the extra feeds.
+- **Ingest:**
+  - The poller (`poller/`).
+  - The PC backup sync (`ingest/sync_pc_to_gcs.py`). The PC backfill from 2026-12-16 21:07 UTC is complete.
+  - The GCS → BigQuery raw loader with the ledger `raw._loaded_files` (`ingest/load_gcs_to_bq.py`).
+  - Trips, 46.05M rows Dec 2025–Nov 2026 (`ingest/load_static_bq.py`).
+  - The weather refresh asset (`ingest/refresh_weather_bq.py`).
+  - Seven new raw tables, one row per poll each, for the extra feeds. Each has dbt source freshness, a `stg_gbfs__*` view and the Dagster check `every_feed_fresh`.
+  - `dim_pricing_plan` keeps price history. Today it holds one plan: EBIKE_SINGLE_RIDE, $4.99 plus $0.41 a minute.
+  - A warn-level test (`assert_ebikes_feed_still_empty`) fires when `ebikes_at_stations` starts listing stations.
+  - Future joins (download-later sources) are listed in DESIGN.md §3.
+- **dbt on BigQuery:**
+  - 28 models, a station SCD2 snapshot, 2 seeds, about 170 tests, contracts on the facts, dims and marts, and an exposure for the dashboard.
+  - Every target builds: `dev`, `ci` and `prod`.
+  - The station SCD2 is built two ways: the snapshot, plus a rebuild from raw.
+  - Facts: availability at minute and hour grain, trips, station-hour trips and inferred rebalancing visits.
+  - Dimensions: station (with Census-polygon boroughs), date, time of day and weather.
+  - Marts: station-day availability and SLA, 5-minute system curve, rush-hour stockouts, demand-versus-availability gap, rebalancing need and feed coverage.
+  - The MetricFlow semantic layer: 5 semantic models, 21 metrics and 3 saved queries. `mf validate-configs` passes (`docs/semantic_layer.md`).
+- **Dagster:** load → dbt → asset checks, packaged as `transform/Dockerfile`. It ran by hand against prod: the daily job passed 174/174 and the hourly job passed.
+- **Evidence dashboard** (`dashboard/`): 6 pages, built and checked locally, with 0.55 MB of extracted data. The Pages workflow is ready but gated off (`vars.PAGES_ENABLED`) until the repo is public (D12).
+- **Docs:** `README.md` (case study), `docs/DESIGN.md`, `docs/modeling.md`, `docs/semantic_layer.md`, `deploy/railway.md`, and dashboard screenshots in `docs/img/`.
+
+## Cost estimate (measured on the first hour of live usage; re-measure after a full day)
+**Railway: about $0.75 a month in total**, under the $4.50 cut line, so no cost cutting is needed. These figures use Railway's rates of $10 per GB-month of memory and $20 per vCPU-month.
+
+| Service | Measured | Projected a month |
+|---|---|---|
+| `poller` | 3.05 GB-min of memory and 0.096 vCPU-min over 61 minutes, about 0.05 GB on average | ~$0.53 |
+| `transform` | about 0.43 GB-min and 0.37 vCPU-min per hourly run, 720 runs a month (daily runs are a little heavier) | ~$0.20 |
+
+**BigQuery queries** are projected at about 35–50 GB a month, against the 1 TiB free tier:
+
+| Run | Processed |
+|---|---|
+| Hourly | 2 models, tens of MB per run |
+| Daily | about 0.2–0.5 GB a run, which will grow slowly with the 3-day test windows |
+| Full (monthly) | about 5 GB |
+| CI | about 1–2 GB per run |
+
+**BigQuery storage** uses physical billing:
+
+| Data | Size |
+|---|---|
+| Trips | 9.2 GB logical, likely about 1.5 GB physical |
+| GBFS raw | about 1 GB a day logical, about 10× smaller compressed |
+
+The physical size can't be measured, because the service account can't read `INFORMATION_SCHEMA.TABLE_STORAGE`. Expect a few cents a month of storage once the 10 GiB free tier is passed. Re-check after a month.
+
+**GCS:** about 120 MB a day of gzipped JSON, a few cents a month. The Coldline rule needs the owner (item 1 below).
+
+## Public release (2026-12-16)
+
+Checklist:
+- [x] **Secrets sweep.** There are no keys or tokens in the tree or in git history (`git log -p` grep for private keys, `gho_`/`ghp_` and the Railway token). Credentials live only in `~/.config/citibike/` (mode 600), in Railway service variables and in the GitHub secret `GCP_SA_JSON`. `.gitignore` covers `*.env`, `gcp*.json` and `*-sa.json`.
+- [x] **Absolute paths.** None are left in the tree; the collector unit now uses `%h`. An old commit (`8a928d7`) still contains `/home/<user>/…`, which shows only the GitHub username.
+- [x] **Internal notes.** Agent briefs are kept out of the repo, and history was squashed into one commit before release.
+- [ ] **After flipping:** set the repo variable `PAGES_ENABLED=true`, enable Pages (source: GitHub Actions), run the "pages" workflow once, and uncomment its daily schedule. The exposure URL in `dbt/models/exposures.yml` already points at `https://pratijayguha.github.io/citibike-pipeline/`.
+- [ ] **Optional:** re-take the dashboard screenshots after a few days of data. Today's show the first evening only.
+
+## Needs the owner
+Each item has a default, and I'm proceeding on the default meanwhile.
+1. **GCS lifecycle rule (Coldline after 30 days on `raw/`).** The service account gets a 403 on bucket metadata, so it can't set this. In the console: Bucket → Lifecycle → add the rule "Set storage class to Coldline, age 30 days, prefix `raw/`". *Default:* no rule; Standard storage costs a few cents a month.
+2. **Basemap on the stations page.** CARTO tiles now need an API key, so the dashboard uses Esri World Light Gray (no key, with attribution). *Default:* keep Esri. The alternative is OpenStreetMap tiles.
+3. **Retiring the PC collector.** After 7 clean Railway days (earliest 2026-12-23), the PC timers could be stopped. *Default:* I don't stop them; that's the owner's call.
+4. **2026-12 trip data** is published around mid-January. *Default:* load it by hand with `ingest/load_static_bq.py --months 202612`, then run `run_once.py --job full`. Automating the monthly download is a possible next step.
+
+## Known limitations
+- Live data started 2026-12-16, so every live figure covers one evening. The rush-hour and lost-demand pages fill in over the next week.
+- "Riders affected per week" sums only the hour-of-week cells observed so far. It is an under-count until a full week is in.
+- The rebalancing inference is a heuristic (D22, D26). Its before/after comparison is descriptive, not causal (`docs/modeling.md`).
+- `dim_date` and `dim_time_of_day`, and the visit merge in `fct_rebalancing_events`, use BigQuery SQL. The DuckDB `local` target is best-effort for those models.

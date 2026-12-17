@@ -1,0 +1,80 @@
+version: 2
+
+sources:
+  - name: gbfs
+    description: >
+      Citi Bike GBFS 2.3 feeds (system `bkn`, NYC), polled every 60 s by the Railway poller
+      (and the PC backup collector), landed in GCS and loaded by `ingest/load_gcs_to_bq.py`.
+    schema: raw
+    config:
+      loaded_at_field: _loaded_at
+      freshness:
+        warn_after: {count: 90, period: minute}
+        error_after: {count: 6, period: hour}
+    tables:
+      - name: station_status
+        description: One row per station per poll. Grain (_source_file, station_id).
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 15, period: minute}
+            error_after: {count: 2, period: hour}
+      - name: station_information
+        description: One row per station per hourly poll. Grain (_source_file, station_id).
+      - name: system_alerts
+        description: One row per alert per hourly poll. Usually empty.
+        config:
+          freshness: null
+      - name: _loaded_files
+        description: Load ledger. One row per GCS file loaded.
+        config:
+          loaded_at_field: loaded_at
+      - name: ebikes_at_stations
+        description: "GBFS 1.1 e-bike battery feed, one row per 5-minute poll; payload is JSON text. Empty (`{\"stations\":[]}`) today (D28)."
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 20, period: minute}
+            error_after: {count: 3, period: hour}
+      - name: system_information
+        description: One row per hourly poll; payload is the system_information object.
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 6, period: hour}
+      - name: system_hours
+        description: One row per hourly poll; payload holds `rental_hours` (empty list today).
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 6, period: hour}
+      - name: system_calendar
+        description: One row per hourly poll; payload holds `calendars`.
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 6, period: hour}
+      - name: system_regions
+        description: One row per hourly poll; payload holds `regions`.
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 6, period: hour}
+      - name: system_pricing_plans
+        description: One row per hourly poll; payload holds `plans`.
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 6, period: hour}
+      - name: vehicle_types
+        description: One row per hourly poll; payload holds `vehicle_types`.
+        config:
+          loaded_at_field: _snapshot_ts
+          freshness:
+            warn_after: {count: 2, period: hour}
+            error_after: {count: 6, period: hour}

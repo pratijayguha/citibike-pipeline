@@ -1,0 +1,233 @@
+version: 2
+
+semantic_models:
+  - name: station_day_availability
+    description: >
+      Grain: one row per station per New York service date. Daily bike availability
+      minutes for each station, with a flag for whether the station met the availability SLA.
+    model: ref('mart_station_day_availability')
+    defaults:
+      agg_time_dimension: service_date
+    entities:
+      - name: station_day
+        type: primary
+        expr: concat(station_id, '|', cast(service_date as string))
+      - name: station
+        type: foreign
+        expr: station_id
+    dimensions:
+      - name: service_date
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: minutes_observed
+        description: Minutes with a station status observation.
+        agg: sum
+      - name: minutes_in_service
+        description: Minutes the station was installed and renting (the denominator for availability percentages).
+        agg: sum
+      - name: minutes_empty
+        description: In-service minutes with no bikes available.
+        agg: sum
+      - name: minutes_full
+        description: In-service minutes with no docks available.
+        agg: sum
+      - name: minutes_unavailable
+        description: In-service minutes that were empty or full.
+        agg: sum
+      - name: minutes_ebike_empty
+        description: In-service minutes with no e-bikes available.
+        agg: sum
+      - name: station_days
+        description: Number of station-days in scope.
+        agg: sum
+        expr: "1"
+      - name: sla_station_days
+        description: Station-days that met the availability SLA.
+        agg: sum
+        expr: case when meets_availability_sla then 1 else 0 end
+
+  - name: station_hour_availability
+    description: >
+      Grain: one row per station per UTC hour. Hourly availability minutes with the New York
+      hour of day and weekend flag for time-of-day analysis.
+    model: ref('fct_station_availability_hour')
+    defaults:
+      agg_time_dimension: hour_start
+    entities:
+      - name: station_hour
+        type: primary
+        expr: concat(station_id, '|', cast(hour_start as string))
+      - name: station
+        type: foreign
+        expr: station_id
+    dimensions:
+      - name: hour_start
+        type: time
+        type_params:
+          time_granularity: hour
+      - name: hour_of_day
+        type: categorical
+        expr: extract(hour from hour_start_local)
+      - name: is_weekend
+        type: categorical
+        expr: extract(dayofweek from service_date) in (1, 7)
+    measures:
+      - name: hourly_minutes_in_service
+        description: In-service minutes in the hour.
+        agg: sum
+        expr: minutes_in_service
+      - name: hourly_minutes_empty
+        description: In-service minutes in the hour with no bikes available.
+        agg: sum
+        expr: minutes_empty
+      - name: hourly_minutes_full
+        description: In-service minutes in the hour with no docks available.
+        agg: sum
+        expr: minutes_full
+
+  - name: trips
+    description: "Grain: one row per Citi Bike trip (ride_id)."
+    model: ref('fct_trips')
+    defaults:
+      agg_time_dimension: started_at
+    entities:
+      - name: ride
+        type: primary
+        expr: ride_id
+      # Trip files carry the station short_name, not the GBFS station_id.
+      - name: station_short_name
+        type: foreign
+        expr: start_station_short_name
+    dimensions:
+      - name: started_at
+        type: time
+        type_params:
+          time_granularity: day
+      - name: rideable_type
+        type: categorical
+      - name: member_type
+        type: categorical
+      - name: is_round_trip
+        type: categorical
+    measures:
+      - name: trip_count
+        description: Number of trips.
+        agg: sum
+        expr: "1"
+      - name: ebike_trip_count
+        description: Number of trips on an e-bike.
+        agg: sum
+        expr: case when is_ebike then 1 else 0 end
+      - name: member_trip_count
+        description: Number of trips by annual members.
+        agg: sum
+        expr: case when member_type = 'member' then 1 else 0 end
+      - name: valid_trip_count
+        description: Trips lasting between 1 minute and 24 hours.
+        agg: sum
+        expr: case when is_valid_duration then 1 else 0 end
+      - name: total_duration_minutes
+        description: Total ride time in minutes.
+        agg: sum
+        expr: duration_minutes
+
+  - name: stations
+    description: "Grain: one row per current station (station_id). Station attributes for slicing metrics."
+    model: ref('dim_station_current')
+    entities:
+      - name: station
+        type: primary
+        expr: station_id
+      - name: station_short_name
+        type: unique
+        expr: short_name
+    dimensions:
+      - name: borough
+        type: categorical
+      - name: station_name
+        type: categorical
+      - name: has_charging
+        type: categorical
+      - name: capacity_bucket
+        type: categorical
+        expr: >
+          case when capacity is null then 'unknown'
+          when capacity < 20 then 'small (<20)'
+          when capacity < 40 then 'medium (20-39)'
+          else 'large (40+)' end
+
+  - name: rebalancing_events
+    description: "Grain: one row per detected rebalancing event (a bulk bike drop-off or pick-up at a station)."
+    model: ref('fct_rebalancing_events')
+    defaults:
+      agg_time_dimension: event_at
+    entities:
+      - name: rebalancing_event
+        type: primary
+        expr: rebalancing_event_id
+      - name: station
+        type: foreign
+        expr: station_id
+    dimensions:
+      - name: event_at
+        type: time
+        type_params:
+          time_granularity: day
+      - name: event_type
+        type: categorical
+    measures:
+      - name: rebalancing_event_count
+        description: Number of rebalancing events.
+        agg: sum
+        expr: "1"
+      - name: bikes_moved
+        description: Bikes moved in rebalancing events (absolute change).
+        agg: sum
+      - name: drop_off_count
+        description: Rebalancing events that added bikes.
+        agg: sum
+        expr: case when event_type = 'drop_off' then 1 else 0 end
+      - name: pick_up_count
+        description: Rebalancing events that removed bikes.
+        agg: sum
+        expr: case when event_type = 'pick_up' then 1 else 0 end
+
+  - name: rush_hour_stockouts
+    description: >
+      Grain: one row per station per workday per rush period. Estimated demand lost to empty
+      or full stations. (mart_demand_availability_gap is an hour-of-week profile with no date
+      column, so it is not modelled here; this mart carries the lost-demand estimates.)
+    model: ref('mart_rush_hour_stockouts')
+    defaults:
+      agg_time_dimension: service_date
+    entities:
+      - name: station_rush_day
+        type: primary
+        expr: concat(station_id, '|', cast(service_date as string), '|', rush_period)
+      - name: station
+        type: foreign
+        expr: station_id
+    dimensions:
+      - name: service_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: rush_period
+        type: categorical
+    measures:
+      - name: est_lost_departures
+        description: Estimated departures lost because the station had no bikes.
+        agg: sum
+      - name: est_blocked_arrivals
+        description: Estimated arrivals blocked because the station had no free docks.
+        agg: sum
+      - name: rush_minutes_empty
+        description: Rush-period minutes with no bikes.
+        agg: sum
+        expr: minutes_empty
+      - name: rush_minutes_in_service
+        description: Rush-period in-service minutes.
+        agg: sum
+        expr: minutes_in_service

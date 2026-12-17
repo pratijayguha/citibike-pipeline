@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: weather
+    description: Open-Meteo hourly weather observations for New York City.
+    schema: raw
+    tables:
+      - name: weather_hourly
+        description: One row per UTC hour per fetch; the same hour can appear in several fetches.
+        columns:
+          - name: observed_at_utc
+            description: Start of the observed hour, UTC.
+          - name: temperature_2m
+            description: Air temperature at 2 m, degrees C.
+          - name: apparent_temperature
+            description: Apparent temperature, degrees C.
+          - name: precipitation
+            description: Total precipitation, mm.
+          - name: rain
+            description: Rain, mm.
+          - name: snowfall
+            description: Snowfall, cm.
+          - name: wind_speed_10m
+            description: Wind speed at 10 m, km/h.
+          - name: wind_gusts_10m
+            description: Wind gusts at 10 m, km/h.
+          - name: weather_code
+            description: WMO weather code.
+          - name: cloud_cover
+            description: Cloud cover, percent.
+          - name: relative_humidity_2m
+            description: Relative humidity, percent.
+          - name: source
+            description: Data source label (e.g. archive or forecast).
+          - name: _fetched_at
+            description: When the row was fetched (UTC).
