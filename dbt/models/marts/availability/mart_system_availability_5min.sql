@@ -2,7 +2,8 @@
     Counts are averages over the minutes of the slot, so "stations_empty = 120"
     means on average 120 stations were empty during those five minutes. This is
     the 5-minute reporting grid from decision D11; minute grain stays in the fact. -#}
-{{ config(tags=['daily'], **daily_incremental_config('service_date')) }}
+{#- Also rebuilt hourly (D33); the hourly job passes mart_window_days 0, so only today's partition. -#}
+{{ config(tags=['daily', 'hourly'], **daily_incremental_config('service_date')) }}
 
 with minutes as (
     select *

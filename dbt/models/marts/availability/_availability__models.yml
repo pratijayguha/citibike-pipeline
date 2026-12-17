@@ -179,7 +179,9 @@ models:
     description: >
       Grain: one row per UTC hour since the first poll (var live_start_date). Pipeline observability: how many of the hour's 60 minutes had
       at least one station_status poll, and from which feed (Railway poller at second :30, PC backup at :05; decision D10). Built from the
-      load ledger, so it is tiny and cheap.
+      load ledger, so it is tiny and cheap, and rebuilt every hour (D33). Railway coverage counts from var railway_live_at; earlier
+      Railway-style files were manual tests and are labelled, not counted as Railway polls (D32). The hour in progress (no loaded poll after
+      its end) has is_complete = false.
     config:
       contract: {enforced: true}
     columns:
@@ -192,6 +194,11 @@ models:
       - name: hour_start_local
         description: "New York wall-clock start of the hour."
         data_type: datetime
+      - name: is_complete
+        description: "True once a poll at or after the end of the hour has been loaded. False for the hour in progress, whose counts are partial."
+        data_type: boolean
+        data_tests:
+          - not_null
       - name: minutes_polled
         description: "Distinct minutes of the hour with at least one poll, in minutes."
         data_type: int64
@@ -205,7 +212,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
       - name: minutes_polled_railway
-        description: "Distinct minutes covered by the Railway poller, in minutes."
+        description: "Distinct minutes covered by the Railway poller since go-live (var railway_live_at), in minutes. Test files before go-live are excluded."
         data_type: int64
         data_tests:
           - dbt_utils.accepted_range:
@@ -216,12 +223,33 @@ models:
         data_tests:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
+      - name: railway_expected_minutes
+        description: "Minutes of the hour at or after Railway go-live, in minutes: 0 before it, 60 after it, part of the go-live hour."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: minutes_missing_railway
+        description: "railway_expected_minutes minus minutes_polled_railway, in minutes. Partial for the hour in progress."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
+      - name: minutes_railway_missed_backup_polled
+        description: "Minutes after go-live with no Railway poll but a poll from another source (the PC backup), in minutes."
+        data_type: int64
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 60}
       - name: files_loaded
         description: "Number of station_status files loaded in the hour, in files."
         data_type: int64
         data_tests:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0}
+      - name: railway_test_files
+        description: "Manual Railway-style test files before go-live in the hour, in files. Counted in minutes_polled, not in Railway coverage."
+        data_type: int64
       - name: avg_stations_per_poll
         description: "Average number of stations per loaded file, in stations (null when no files)."
         data_type: float64

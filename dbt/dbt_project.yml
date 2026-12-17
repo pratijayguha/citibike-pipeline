@@ -28,6 +28,13 @@ vars:
   ci_trips_from: "2026-11-01"
   # Live availability history starts here (first PC collector poll).
   live_start_date: "2026-12-16"
+  # Railway poller go-live: the service started at 22:20 UTC and its first scheduled poll
+  # landed at 22:21:30. Railway coverage counts from this minute; earlier Railway-style
+  # files (21:07:59, 21:17:28, 22:19:48) were manual tests (decision D32).
+  railway_live_at: "2026-12-16 22:21:00"
+  # Days before today (New York) that daily-incremental marts rebuild. Unset = merge_window_days.
+  # The hourly job passes 0 so it rewrites only today's partition (decision D33).
+  mart_window_days: null
   # Rebalancing inference: a jump of at least this many bikes between consecutive reports.
   rebalance_min_bikes: 5
   rebalance_max_gap_minutes: 3

@@ -17,42 +17,55 @@ Every number on this site comes from the public Citi Bike GBFS feed, polled once
 select
   cast(hour_local as timestamp) as hour,
   minutes_polled_railway as "Railway poller",
-  minutes_polled - minutes_polled_railway as "PC backup only",
-  minutes_missing as "Missing",
-  minutes_polled
+  minutes_railway_missed_backup_polled as "Railway missed, PC backup polled",
+  railway_expected_minutes - minutes_polled_railway - minutes_railway_missed_backup_polled as "No poll",
+  60 - railway_expected_minutes as "Before Railway go-live"
 from citibike.feed_coverage
 order by hour
 ```
 
-## Minutes polled per hour, by source
+## Railway poller: minutes polled per complete hour
 
 <BarChart
   data={cov}
   x=hour
-  y={['Railway poller','PC backup only','Missing']}
+  y={['Railway poller','Railway missed, PC backup polled','No poll','Before Railway go-live']}
   type=stacked
   yMax=60
   xAxisTitle="Hour (New York time)"
   yAxisTitle="Minutes of the hour"
-  colorPalette={['#1d4ed8','#a3a3a3','#e7e5e4']}
+  colorPalette={['#1d4ed8','#a3a3a3','#dc2626','#e7e5e4']}
   echartsOptions={{ useUTC: true }}
 />
 
-Each minute is counted once. "PC backup only" is minutes the backup polled but Railway did not; "Missing" is minutes with no poll from either source.
+Only complete hours are shown: the hour in progress appears once its last minute has been loaded. The Railway poller went live at 22:21 UTC on 2026-12-16 (17:21 New York); minutes before that are shown as "Before Railway go-live", when only the PC backup collector was polling. The manual Railway test polls before go-live (21:07, 21:17 and 22:19 UTC) are not counted as Railway coverage.
 
 ```sql cov_sum
 select
-  sum(minutes_polled) / sum(60.0) as coverage,
-  sum(minutes_missing) as missing_minutes,
-  count(*) as hours,
+  sum(minutes_polled_railway) / nullif(sum(railway_expected_minutes), 0) as railway_coverage,
+  sum(minutes_missing_railway) as railway_missing_minutes,
+  sum(case when railway_expected_minutes > 0 then 1 else 0 end) as railway_hours,
   avg(avg_stations_per_poll) as stations_per_poll
 from citibike.feed_coverage
-where minutes_polled > 0
 ```
 
-<BigValue data={cov_sum} value=coverage title="Share of minutes polled, hours with any data" fmt=pct1 />
+<BigValue data={cov_sum} value=railway_coverage title="Railway: share of minutes polled since go-live" fmt=pct1 />
+<BigValue data={cov_sum} value=railway_missing_minutes title="Railway: minutes missed since go-live" fmt=num0 />
+<BigValue data={cov_sum} value=railway_hours title="Complete hours since go-live" fmt=num0 />
 <BigValue data={cov_sum} value=stations_per_poll title="Stations per poll" fmt=num0 />
-<BigValue data={cov_sum} value=hours title="Hours with data" fmt=num0 />
+
+```sql cov_table
+select
+  hour_local as "Hour (New York)",
+  minutes_polled_railway as "Railway minutes",
+  railway_expected_minutes as "Expected",
+  minutes_polled_pc_backup as "PC backup minutes",
+  railway_test_files as "Pre-go-live test files"
+from citibike.feed_coverage
+order by hour_local desc
+```
+
+<DataTable data={cov_table} rows=24 />
 
 ## How the data gets here
 
@@ -64,4 +77,4 @@ Code, models and design notes: [github.com/pratijayguha/citibike-pipeline](https
 
 ## How this is measured
 
-Coverage is from [`mart_feed_coverage_hour`](https://github.com/pratijayguha/citibike-pipeline/blob/main/dbt/models/marts/availability/mart_feed_coverage_hour.sql): for each hour, how many of its 60 minutes had at least one station_status poll, split by the second of the minute the poll landed on (Railway at about :30, PC backup near :05). Hours before the first poll are not shown. Gaps lower every availability figure's sample size but do not bias percentages, since those divide by observed minutes.
+Coverage is from [`mart_feed_coverage_hour`], rebuilt every hour(https://github.com/pratijayguha/citibike-pipeline/blob/main/dbt/models/marts/availability/mart_feed_coverage_hour.sql): for each hour, how many of its 60 minutes had at least one station_status poll, split by the second of the minute the poll landed on (Railway at about :30, PC backup near :05). Railway coverage counts from go-live; the hour in progress is left out. Hours before the first poll are not shown. Gaps lower every availability figure's sample size but do not bias percentages, since those divide by observed minutes.

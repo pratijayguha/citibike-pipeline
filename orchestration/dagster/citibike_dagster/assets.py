@@ -142,4 +142,8 @@ ensure_manifest()
 def citibike_dbt_assets(context: AssetExecutionContext, dbt: DbtCliResource):
     # Tests run inside `dbt build` and surface as asset checks. dagster-dbt adds --select
     # for the subset of assets the job selected (hourly vs daily, decision D15).
-    yield from dbt.cli(["build"], context=context).stream()
+    args = ["build"]
+    if context.run.job_name == "hourly_job":
+        # The hourly job also rebuilds the live marts; rewrite only today's partition (D33).
+        args += ["--vars", '{"mart_window_days": 0}']
+    yield from dbt.cli(args, context=context).stream()

@@ -1,5 +1,5 @@
 {#- Local (New York) dates that a daily-incremental model rebuilds on this run:
-    the last var('merge_window_days') days plus today, or every day from
+    the last var('mart_window_days') days (default var('merge_window_days')) plus today, or every day from
     var('backfill_from') when that is set. Used for BigQuery insert_overwrite with
     static partitions, which replaces exactly these date partitions and costs no
     destination scan. -#}
@@ -9,7 +9,9 @@
   {%- if var('backfill_from') -%}
     {%- set start = modules.datetime.date.fromisoformat(var('backfill_from')) -%}
   {%- else -%}
-    {%- set start = today - modules.datetime.timedelta(days=var('merge_window_days')) -%}
+    {%- set days = var('mart_window_days', none) -%}
+    {%- if days is none -%}{%- set days = var('merge_window_days') -%}{%- endif -%}
+    {%- set start = today - modules.datetime.timedelta(days=days | int) -%}
   {%- endif -%}
   {%- set out = [] -%}
   {%- for i in range((today - start).days + 1) -%}
