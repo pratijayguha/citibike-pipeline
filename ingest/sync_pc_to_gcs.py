@@ -79,7 +79,7 @@ def main():
                 by_feed[name.split("/")[2]].append((p, name))
         for feed, items in by_feed.items():
             # List the whole day, not just source=pc/: a file already there under either path
-            # (such as the manual tests of D32) must not be uploaded again.
+            # must not be uploaded again.
             prefix = items[0][1].split("source=pc/")[0]
             existing = {b.name.rsplit("/", 1)[-1] for b in client.list_blobs(a.bucket, prefix=prefix)}
             for p, name in items:
