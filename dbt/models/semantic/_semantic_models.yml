@@ -102,7 +102,9 @@ semantic_models:
         expr: start_station_short_name
     dimensions:
       - name: started_at
+        description: New York date the trip started.
         type: time
+        expr: start_date_local
         type_params:
           time_granularity: day
       - name: rideable_type
@@ -172,7 +174,9 @@ semantic_models:
         expr: station_id
     dimensions:
       - name: event_at
+        description: New York date of the event.
         type: time
+        expr: event_date
         type_params:
           time_granularity: day
       - name: event_type
