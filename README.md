@@ -4,7 +4,7 @@
 
 This is a live analytics engineering project. It collects the station status of all ~2,500 New York Citi Bike stations every minute, models it in dbt on BigQuery with 46 million historical trips, and publishes a dashboard on where stations run empty or full, what that costs in lost trips, and where rebalancing trucks should go.
 
-- **Dashboard:** Evidence.dev, built from the dbt marts. It deploys to GitHub Pages once the repo is public (screenshots in [`docs/img/`](docs/img/)).
+- **Dashboard:** Evidence.dev, built from the dbt marts. Live at [pratijayguha.github.io/citibike-pipeline](https://pratijayguha.github.io/citibike-pipeline), rebuilt daily (screenshots in [`docs/img/`](docs/img/)).
 - **Stack:** Python poller on Railway → GCS → BigQuery → dbt (staging, SCD2 snapshot, facts, dims, marts, MetricFlow) → Dagster → Evidence. CI runs on GitHub Actions.
 - **Docs:** [design](docs/DESIGN.md) · [modeling notes](docs/modeling.md) · [semantic layer](docs/semantic_layer.md) · [decision log](docs/decisions.md) · [status](docs/STATUS.md)
 
@@ -36,7 +36,7 @@ flowchart LR
 
 - **Ingest:** an always-on Python worker on Railway polls `station_status` every minute, plus `station_information` and `system_alerts` hourly. It writes the feed's bytes, gzipped, to GCS. A collector on a PC polls too, as a backup feed. Both land in the same layout, and dbt deduplicates them.
 - **Load:** every hour, a one-shot Railway cron container runs a Dagster job. The job batch-loads new GCS files into BigQuery `raw` (free load jobs, with an idempotent ledger), then runs `dbt build`.
-- **Transform:** dbt-core on BigQuery. Hourly runs build only the incremental minute fact. A daily run builds everything and runs every test (decision D15, to stay inside the free query tier).
+- **Transform:** dbt-core on BigQuery. Hourly runs build only the incremental minute fact and the two live marts. A daily run builds everything and runs every test (decision D15, to stay inside the free query tier).
 - **Serve:** Evidence.dev pages are written in SQL and Markdown on top of the marts.
 - **CI:** every PR runs pytest, sqlfluff and a full `dbt build` in a throwaway BigQuery dataset that is dropped afterwards.
 
@@ -101,7 +101,7 @@ The target is under $5 a month in Railway usage, and inside the GCP free tier.
 |---|---|
 | Railway poller | ~50 MB RAM, always on: about $0.53 a month (measured) |
 | Railway transform | about 1 minute an hour: about $0.20 a month (measured) |
-| BigQuery queries | About 35–50 GB a month (hourly, daily and monthly full builds, plus CI), well under the 1 TiB free tier |
+| BigQuery queries | About 115–130 GB a month (hourly, daily and monthly full builds), well under the 1 TiB free tier |
 | BigQuery storage | Physical (compressed) billing. Trips are 9.2 GB logical; GBFS raw grows about 1 GB a day logical, much less once compressed. |
 | GCS | About 120 MB a day of gzipped JSON |
 
@@ -130,3 +130,12 @@ transform/              Railway cron image for the Dagster job
 dashboard/              Evidence.dev dashboard
 docs/                   design, modeling notes, decisions, status
 ```
+
+## Licence
+
+The code is under the [MIT License](LICENSE). It does not cover the data: Citi Bike trip and station data stay under Citi Bike's [data-sharing policy](https://citibikenyc.com/data-sharing-policy). This project is not affiliated with Citi Bike or Lyft.
+
+<!-- owner: edit this section in your own words -->
+## How this was built
+
+I built this with AI coding agents (Claude Code) working from my plans. I set the question, the scope and the decisions recorded in [`docs/decisions.md`](docs/decisions.md). The agents wrote most of the code and the first drafts of the docs. The dashboard's numbers regenerate from the code: `dbt build` rebuilds every table behind them, and the `pages` workflow redraws the site from those tables every day.
