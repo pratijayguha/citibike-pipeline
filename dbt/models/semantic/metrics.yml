@@ -21,6 +21,11 @@ metrics:
     description: In-service station minutes that were empty or full.
     type: simple
     type_params: {measure: minutes_unavailable}
+  - name: station_days_with_empty_minutes
+    label: Station-days with empty minutes
+    description: Station-days with at least one in-service minute without bikes. For one day, the stations that ran empty.
+    type: simple
+    type_params: {measure: station_days_with_empty_minutes}
   - name: station_days
     label: Station-days
     description: Number of station-days in scope.
@@ -41,6 +46,16 @@ metrics:
     description: Share of in-service time stations had no free docks. Higher is worse for riders returning bikes.
     type: ratio
     type_params: {numerator: minutes_full, denominator: minutes_in_service}
+  - name: minutes_without_ebikes
+    label: Minutes without e-bikes
+    description: In-service minutes stations had no e-bike available. Classic bikes do not count.
+    type: simple
+    type_params: {measure: minutes_ebike_empty}
+  - name: pct_time_without_ebikes
+    label: Share of time without e-bikes
+    description: Share of in-service time stations had no e-bike available. Classic bikes do not count.
+    type: ratio
+    type_params: {numerator: minutes_without_ebikes, denominator: minutes_in_service}
   - name: pct_time_unavailable
     label: Share of time unavailable
     description: Share of in-service time stations were empty or full.
@@ -57,6 +72,20 @@ metrics:
     description: Number of Citi Bike trips started.
     type: simple
     type_params: {measure: trip_count}
+  - name: trips_ended
+    label: Trips ended
+    description: Number of Citi Bike trips ended (arrivals), by the day they ended and the station they ended at.
+    type: simple
+    type_params: {measure: ended_trip_count}
+  - name: net_departures
+    label: Net departures
+    description: Trips started minus trips ended. For a station, positive when more bikes left than arrived.
+    type: derived
+    type_params:
+      expr: trips - trips_ended
+      metrics:
+        - name: trips
+        - name: trips_ended
   - name: ebike_trips
     label: E-bike trips
     description: Number of trips taken on an e-bike.

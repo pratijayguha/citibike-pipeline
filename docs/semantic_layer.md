@@ -9,9 +9,12 @@ Uses the existing time spines (`metricflow_time_spine`, `metricflow_time_spine_h
 |---|---|---|---|
 | `station_day_availability` | mart_station_day_availability | service_date (day) | entities `station_day` (primary, composite), `station` (foreign) |
 | `station_hour_availability` | fct_station_availability_hour | hour_start (hour) | dims `hour_of_day` (NY), `is_weekend`; measures prefixed `hourly_` |
-| `trips` | fct_trips | started_at (day) | `started_at` is the New York date (`start_date_local`); entities `ride`, `station_short_name` (start station short_name, NOT station_id), `end_station` (end station short_name); dims `start_hour` (NY), `is_weekend` (NY) |
+| `trips` | fct_trips | started_at (day) | `started_at` is the New York date (`start_date_local`); entities `ride`, `station_short_name` (start station short_name, NOT station_id), `end_station` (end station short_name); `start_day` (calendar), `start_weather` (hour of the start); dims `start_hour` (NY), `is_weekend` (NY) |
+| `trip_ends` | fct_trips | ended_at (day) | the same trips by the New York date they ended; entity `station_short_name` is the end station |
 | `stations` | dim_station_current | none | entities `station` (primary), `station_short_name` (unique); dims borough, station_name, has_charging, capacity_bucket |
 | `end_stations` | dim_station_current | none | entity `end_station` (primary, short_name): the same stations, joined to where a trip ended; dims end_borough, end_station_name |
+| `calendar` | dim_date | none | entity `start_day`; dims day_name, is_workday, holiday_name |
+| `weather` | dim_weather_hour | none | entity `start_weather`; dims temperature_c, is_precipitating |
 | `rebalancing_events` | fct_rebalancing_events | event_at (day) | `event_at` is the New York date (`event_date`); event_type dimension |
 | `rush_hour_stockouts` | mart_rush_hour_stockouts | service_date (day) | dim `rush_period`; entity `station_rush_day` is the primary |
 
@@ -21,8 +24,8 @@ measures need an aggregation time dimension. Lost-demand metrics come from `rush
 ## Metrics
 
 - Availability: `minutes_empty`, `minutes_full`, `minutes_unavailable`, `minutes_in_service`, `pct_time_empty`, `pct_time_full`,
-  `pct_time_unavailable`, `station_days`, `sla_station_days`, `availability_sla_rate` (share of station-days meeting the 95% SLA)
-- Trips: `trips`, `ebike_trips`, `member_trips`, `valid_trips`, `total_ride_minutes`, `ebike_share`, `member_share`
+  `pct_time_unavailable`, `minutes_without_ebikes`, `pct_time_without_ebikes`, `station_days`, `station_days_with_empty_minutes`, `sla_station_days`, `availability_sla_rate` (share of station-days meeting the 95% SLA)
+- Trips: `trips`, `trips_ended`, `net_departures` (derived: started minus ended), `ebike_trips`, `member_trips`, `valid_trips`, `total_ride_minutes`, `ebike_share`, `member_share`
 - Rebalancing: `rebalancing_events`, `bikes_moved_by_rebalancing`
 - Lost demand: `est_lost_departures`, `est_blocked_arrivals`, `riders_affected` (derived sum)
 
@@ -30,6 +33,9 @@ Saved queries: `daily_system_availability`, `availability_by_borough`, `ebike_sh
 
 Not included: week-over-week trips growth. The offset-window derived metric failed warehouse validation on BigQuery
 (DATETIME vs TIMESTAMP comparison, because `fct_trips.started_at` is a timestamp).
+
+Not included either: the median trip length. MetricFlow only renders an approximate median on BigQuery, and against an
+exact one it was 2 to 3% off, more for stations with few trips.
 
 ## Querying
 

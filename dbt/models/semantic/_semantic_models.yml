@@ -39,6 +39,10 @@ semantic_models:
       - name: minutes_ebike_empty
         description: In-service minutes with no e-bikes available.
         agg: sum
+      - name: station_days_with_empty_minutes
+        description: Number of station-days with at least one in-service minute without bikes.
+        agg: sum
+        expr: case when minutes_empty > 0 then 1 else 0 end
       - name: station_days
         description: Number of station-days in scope.
         agg: sum
@@ -103,6 +107,12 @@ semantic_models:
       - name: end_station
         type: foreign
         expr: end_station_short_name
+      - name: start_day
+        type: foreign
+        expr: start_date_local
+      - name: start_weather
+        type: foreign
+        expr: timestamp_trunc(started_at, hour)
     dimensions:
       - name: started_at
         description: New York date the trip started.
@@ -111,10 +121,13 @@ semantic_models:
         type_params:
           time_granularity: day
       - name: rideable_type
+        description: electric_bike or classic_bike.
         type: categorical
       - name: member_type
+        description: member (annual member) or casual (day pass or single ride).
         type: categorical
       - name: is_round_trip
+        description: Whether the trip ended at the station it started at.
         type: categorical
       - name: start_hour
         description: New York hour of day the trip started, 0 to 23.
@@ -146,6 +159,32 @@ semantic_models:
         agg: sum
         expr: duration_minutes
 
+  # The same trips by when and where they ended, so arrivals can be set against departures.
+  - name: trip_ends
+    description: "Grain: one row per Citi Bike trip (ride_id), by its end day and end station."
+    model: ref('fct_trips')
+    defaults:
+      agg_time_dimension: ended_at
+    entities:
+      - name: ride_end
+        type: primary
+        expr: ride_id
+      - name: station_short_name
+        type: foreign
+        expr: end_station_short_name
+    dimensions:
+      - name: ended_at
+        description: New York date the trip ended.
+        type: time
+        expr: cast(ended_at_local as date)
+        type_params:
+          time_granularity: day
+    measures:
+      - name: ended_trip_count
+        description: Number of trips, by end day and end station.
+        agg: sum
+        expr: "1"
+
   - name: stations
     description: "Grain: one row per current station (station_id). Station attributes for slicing metrics."
     model: ref('dim_station_current')
@@ -158,12 +197,18 @@ semantic_models:
         expr: short_name
     dimensions:
       - name: borough
+        description: Borough of the station. For trips, the station they started at; for trips_ended, where they ended.
         type: categorical
       - name: station_name
+        description: >-
+          Name of the station, as for borough. Two stations can share a name, so count stations by the station's id
+          (station or station_short_name), not by name.
         type: categorical
       - name: has_charging
+        description: Whether the station can charge e-bikes.
         type: categorical
       - name: capacity_bucket
+        description: Docks at the station, as 'small (<20)', 'medium (20-39)', 'large (40+)' or 'unknown'.
         type: categorical
         expr: >
           case when capacity is null then 'unknown'
@@ -189,6 +234,39 @@ semantic_models:
         type: categorical
         expr: station_name
 
+  - name: calendar
+    description: "Grain: one row per calendar date, joined to the New York date a trip started."
+    model: ref('dim_date')
+    entities:
+      - name: start_day
+        type: primary
+        expr: date_day
+    dimensions:
+      - name: day_name
+        description: Day of the week the trip started, Monday to Sunday.
+        type: categorical
+      - name: is_workday
+        description: Whether the trip started on a workday, Monday to Friday without US federal holidays.
+        type: categorical
+      - name: holiday_name
+        description: US federal holiday the trip started on (observed date), null on other days.
+        type: categorical
+
+  - name: weather
+    description: "Grain: one row per hour of observed weather in New York, joined to the hour a trip started in."
+    model: ref('dim_weather_hour')
+    entities:
+      - name: start_weather
+        type: primary
+        expr: observed_at
+    dimensions:
+      - name: temperature_c
+        description: Air temperature in °C in the hour the trip started. Past hours only, no forecast.
+        type: categorical
+      - name: is_precipitating
+        description: Whether rain or snow fell in the hour the trip started.
+        type: categorical
+
   - name: rebalancing_events
     description: "Grain: one row per detected rebalancing event (a bulk bike drop-off or pick-up at a station)."
     model: ref('fct_rebalancing_events')
@@ -209,6 +287,7 @@ semantic_models:
         type_params:
           time_granularity: day
       - name: event_type
+        description: drop_off (bikes added to the station) or pick_up (bikes taken away).
         type: categorical
     measures:
       - name: rebalancing_event_count
@@ -248,6 +327,7 @@ semantic_models:
         type_params:
           time_granularity: day
       - name: rush_period
+        description: am (7 to 10 a.m.) or pm (4 to 7 p.m.) rush hour, on workdays. Trips have ride__start_hour instead.
         type: categorical
     measures:
       - name: est_lost_departures
