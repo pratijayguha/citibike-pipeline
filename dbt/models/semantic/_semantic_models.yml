@@ -100,6 +100,9 @@ semantic_models:
       - name: station_short_name
         type: foreign
         expr: start_station_short_name
+      - name: end_station
+        type: foreign
+        expr: end_station_short_name
     dimensions:
       - name: started_at
         description: New York date the trip started.
@@ -113,6 +116,14 @@ semantic_models:
         type: categorical
       - name: is_round_trip
         type: categorical
+      - name: start_hour
+        description: New York hour of day the trip started, 0 to 23.
+        type: categorical
+        expr: start_hour_local
+      - name: is_weekend
+        description: Whether the trip started on a Saturday or Sunday, New York time.
+        type: categorical
+        expr: extract(dayofweek from start_date_local) in (1, 7)
     measures:
       - name: trip_count
         description: Number of trips.
@@ -159,6 +170,24 @@ semantic_models:
           when capacity < 20 then 'small (<20)'
           when capacity < 40 then 'medium (20-39)'
           else 'large (40+)' end
+
+  # The same stations again, so a trip can be sliced by where it ended as well as where it started.
+  - name: end_stations
+    description: "Grain: one row per current station (station_id), joined to the station a trip ended at."
+    model: ref('dim_station_current')
+    entities:
+      - name: end_station
+        type: primary
+        expr: short_name
+    dimensions:
+      - name: end_borough
+        description: Borough of the station the trip ended at.
+        type: categorical
+        expr: borough
+      - name: end_station_name
+        description: Station the trip ended at.
+        type: categorical
+        expr: station_name
 
   - name: rebalancing_events
     description: "Grain: one row per detected rebalancing event (a bulk bike drop-off or pick-up at a station)."

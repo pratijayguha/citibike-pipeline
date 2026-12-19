@@ -9,8 +9,9 @@ Uses the existing time spines (`metricflow_time_spine`, `metricflow_time_spine_h
 |---|---|---|---|
 | `station_day_availability` | mart_station_day_availability | service_date (day) | entities `station_day` (primary, composite), `station` (foreign) |
 | `station_hour_availability` | fct_station_availability_hour | hour_start (hour) | dims `hour_of_day` (NY), `is_weekend`; measures prefixed `hourly_` |
-| `trips` | fct_trips | started_at (day) | `started_at` is the New York date (`start_date_local`); entities `ride`, `station_short_name` (start station short_name, NOT station_id) |
+| `trips` | fct_trips | started_at (day) | `started_at` is the New York date (`start_date_local`); entities `ride`, `station_short_name` (start station short_name, NOT station_id), `end_station` (end station short_name); dims `start_hour` (NY), `is_weekend` (NY) |
 | `stations` | dim_station_current | none | entities `station` (primary), `station_short_name` (unique); dims borough, station_name, has_charging, capacity_bucket |
+| `end_stations` | dim_station_current | none | entity `end_station` (primary, short_name): the same stations, joined to where a trip ended; dims end_borough, end_station_name |
 | `rebalancing_events` | fct_rebalancing_events | event_at (day) | `event_at` is the New York date (`event_date`); event_type dimension |
 | `rush_hour_stockouts` | mart_rush_hour_stockouts | service_date (day) | dim `rush_period`; entity `station_rush_day` is the primary |
 
