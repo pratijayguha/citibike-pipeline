@@ -18,5 +18,5 @@ dashboard/node_modules/
 dashboard/.evidence/
 dashboard/build/
 
-# Private agent briefs (not published)
+# My briefs to the coding agents (not published)
 .internal/

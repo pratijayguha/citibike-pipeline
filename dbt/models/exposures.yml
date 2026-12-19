@@ -8,7 +8,6 @@ exposures:
     url: "https://pratijayguha.github.io/citibike-pipeline/"
     description: >
       Evidence dashboard on station availability, rush-hour stockouts, demand gaps and rebalancing need.
-      The URL is a placeholder until the site is published.
     owner:
       name: Pratijay Guha
     depends_on:

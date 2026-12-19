@@ -28,5 +28,5 @@ Colors: orange = empty, blue = full, greys otherwise (`evidence.config.yaml`).
 
 ## Deploy
 
-`.github/workflows/pages.yml` builds and deploys to GitHub Pages. It is manual (`workflow_dispatch`) and gated on the repo variable `PAGES_ENABLED == 'true'`, because Pages needs a public repo (decision D12). It reads the key JSON from the secret `GCP_SA_JSON`, extracts `client_email` and `private_key` with `jq`, masks them and exports them as the two `EVIDENCE_SOURCE__citibike__*` variables. A daily schedule is commented out in the workflow.
+`.github/workflows/pages.yml` builds and deploys to GitHub Pages. It runs daily at 07:00 UTC or by hand (`workflow_dispatch`), and only while the repo variable `PAGES_ENABLED` is `'true'` (decision D12). It reads the key JSON from the secret `GCP_SA_JSON`, extracts `client_email` and `private_key` with `jq`, masks them and exports them as the two `EVIDENCE_SOURCE__citibike__*` variables.
 Data is a snapshot taken at build time; the site is only as fresh as the last build.

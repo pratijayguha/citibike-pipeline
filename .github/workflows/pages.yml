@@ -1,7 +1,7 @@
 name: pages
 
-# Disabled until the repo is public (decision D12): manual trigger only, and the
-# deploy job additionally requires the repo variable PAGES_ENABLED == 'true'.
+# Runs daily and by hand. The deploy job also requires the repo variable
+# PAGES_ENABLED == 'true' (decision D12).
 on:
   workflow_dispatch:
   schedule:
