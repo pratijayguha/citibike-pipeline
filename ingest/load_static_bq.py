@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from google.cloud import bigquery
 ROOT = Path(__file__).resolve().parent.parent
 TRIPS_GLOB = ROOT / "data/trips/parquet/month={m}/trips.parquet"
 WEATHER = ROOT / "data/weather/weather_hourly.parquet"
-TMP = Path("/tmp/claude-1000/s/094668809042/scratchpad")
+TMP = Path(tempfile.gettempdir()) / "citibike-pipeline"
 PROJECT, LOCATION, DS = "citibike-pipeline-517921", "us-east1", "raw"
 SF = bigquery.SchemaField
 TRIP_SCHEMA = [
