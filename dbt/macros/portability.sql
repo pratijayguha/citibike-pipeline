@@ -1,4 +1,6 @@
-{#- Small cross-adapter helpers so models run on BigQuery (prod/ci) and DuckDB (local unit tests). -#}
+{#- Small cross-adapter helpers so models run on BigQuery (prod/ci) and DuckDB (local unit tests).
+    Each default__ version must return what its bigquery__ version returns. They rely on the
+    `local` target setting TimeZone to UTC (profiles.yml), as BigQuery sessions are. -#}
 
 {% macro epoch_to_timestamp(col) -%}
   {{ return(adapter.dispatch('epoch_to_timestamp')(col)) }}
@@ -18,13 +20,26 @@
   {{ return(adapter.dispatch('nyc_local_to_utc')(col)) }}
 {%- endmacro %}
 {% macro bigquery__nyc_local_to_utc(col) -%} timestamp({{ col }}, 'America/New_York') {%- endmacro %}
-{% macro default__nyc_local_to_utc(col) -%} timezone('UTC', timezone('America/New_York', {{ col }})) {%- endmacro %}
+{#- In the repeated hour when clocks go back, BigQuery takes the first (UTC-4) pass and DuckDB the second. -#}
+{% macro default__nyc_local_to_utc(col) -%}
+  case
+    when timezone('America/New_York', ({{ col }} + interval 4 hour)::timestamptz) = {{ col }} then {{ col }} + interval 4 hour
+    else timezone('UTC', timezone('America/New_York', {{ col }}))
+  end
+{%- endmacro %}
 
 {% macro trunc_ts(col, part) -%}
   {{ return(adapter.dispatch('trunc_ts')(col, part)) }}
 {%- endmacro %}
 {% macro bigquery__trunc_ts(col, part) -%} timestamp_trunc({{ col }}, {{ part }}) {%- endmacro %}
-{% macro default__trunc_ts(col, part) -%} date_trunc('{{ part }}', {{ col }}) {%- endmacro %}
+{#- BigQuery weeks start on Sunday, DuckDB weeks on Monday. -#}
+{% macro default__trunc_ts(col, part) -%}
+  {%- if part | lower == 'week' -%}
+    (date_trunc('week', {{ col }} + interval 1 day) - interval 1 day)
+  {%- else -%}
+    date_trunc('{{ part }}', {{ col }})
+  {%- endif -%}
+{%- endmacro %}
 
 {#- Floor a timestamp to an N-minute grid. -#}
 {% macro floor_minutes(col, n) -%}
@@ -33,13 +48,13 @@
 {% macro bigquery__floor_minutes(col, n) -%}
   timestamp_seconds(div(unix_seconds({{ col }}), {{ n * 60 }}) * {{ n * 60 }})
 {%- endmacro %}
-{% macro default__floor_minutes(col, n) -%} time_bucket(interval '{{ n }} minutes', {{ col }}) {%- endmacro %}
+{% macro default__floor_minutes(col, n) -%} time_bucket(interval '{{ n }} minutes', {{ col }}, timestamp '1970-01-01') {%- endmacro %}
 
 {% macro minutes_between(start_col, end_col) -%}
   {{ return(adapter.dispatch('minutes_between')(start_col, end_col)) }}
 {%- endmacro %}
 {% macro bigquery__minutes_between(a, b) -%} timestamp_diff({{ b }}, {{ a }}, minute) {%- endmacro %}
-{% macro default__minutes_between(a, b) -%} date_diff('minute', {{ a }}, {{ b }}) {%- endmacro %}
+{% macro default__minutes_between(a, b) -%} date_sub('minute', {{ a }}, {{ b }}) {%- endmacro %}
 
 {% macro add_minutes(col, n) -%}
   {{ return(adapter.dispatch('add_minutes')(col, n)) }}
@@ -98,7 +113,7 @@
   parse_timestamp('%Y%m%dT%H%M%S', regexp_extract({{ col }}, r'_(\d{8}T\d{6})Z\.json'))
 {%- endmacro %}
 {% macro default__ts_from_gbfs_file(col) -%}
-  strptime(regexp_extract({{ col }}, '_(\d{8}T\d{6})Z\.json', 1), '%Y%m%dT%H%M%S')
+  strptime(nullif(regexp_extract({{ col }}, '_(\d{8}T\d{6})Z\.json', 1), ''), '%Y%m%dT%H%M%S')
 {%- endmacro %}
 
 {% macro day_of_week_iso(date_col) -%}

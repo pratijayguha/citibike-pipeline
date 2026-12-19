@@ -34,4 +34,6 @@ citibike:
       # Offline dev and fast unit tests on DuckDB (decision D7).
       type: duckdb
       path: "{{ env_var('CITIBIKE_DUCKDB_PATH', '../data/warehouse/citibike.duckdb') }}"
+      settings:
+        TimeZone: UTC          # as BigQuery; otherwise DuckDB uses this machine's time zone
       threads: 4

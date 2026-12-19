@@ -12,13 +12,13 @@ models:
         data_tests:
           - not_null:
               config:
-                where: "{{ \"polled_at >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:polled_at"
       - name: polled_at
         description: "UTC timestamp of the poll (the snapshot time of the source file)."
         data_tests:
           - not_null:
               config:
-                where: "{{ \"polled_at >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:polled_at"
       - name: polled_minute
         description: "polled_at truncated to the UTC minute."
       - name: last_reported_at

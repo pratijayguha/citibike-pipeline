@@ -13,7 +13,7 @@ models:
           arguments:
             combination_of_columns: [station_id, minute_ts]
           config:
-            where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+            where: "recent_window:minute_ts"
             tags: ['hourly']
     columns:
       - name: station_id
@@ -22,7 +22,7 @@ models:
         data_tests:
           - not_null:
               config:
-                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:minute_ts"
                 tags: ['hourly']
           - relationships:
               arguments:
@@ -30,14 +30,14 @@ models:
                 field: station_id
               config:
                 severity: warn
-                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:minute_ts"
       - name: minute_ts
         description: "UTC minute of the observation (partition column)."
         data_type: timestamp
         data_tests:
           - not_null:
               config:
-                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:minute_ts"
       - name: polled_at
         description: "UTC timestamp of the poll kept for this minute."
         data_type: timestamp
@@ -51,7 +51,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0}
               config:
-                where: "{{ \"minute_ts >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:minute_ts"
                 tags: ['hourly']
       - name: ebikes_available
         description: "E-bikes available to rent, in bikes."
@@ -111,7 +111,7 @@ models:
           arguments:
             combination_of_columns: [station_id, hour_start]
           config:
-            where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+            where: "recent_window:hour_start"
     columns:
       - name: station_id
         description: "GBFS station id."
@@ -119,14 +119,14 @@ models:
         data_tests:
           - not_null:
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: hour_start
         description: "UTC start of the hour."
         data_type: timestamp
         data_tests:
           - not_null:
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: hour_start_local
         description: "New York wall-clock start of the hour."
         data_type: datetime
@@ -140,7 +140,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 1, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: minutes_in_service
         description: "Observed minutes in which the station was installed and renting, in minutes."
         data_type: int64
@@ -148,7 +148,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: minutes_empty
         description: "Observed minutes with no bikes available while in service, in minutes."
         data_type: int64
@@ -156,7 +156,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: minutes_full
         description: "Observed minutes with no free docks while accepting returns, in minutes."
         data_type: int64
@@ -164,7 +164,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: minutes_unavailable
         description: "In-service minutes that were empty or full, counted once per minute (a minute that is both counts once), in minutes."
         data_type: int64
@@ -172,7 +172,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: minutes_ebike_empty
         description: "Observed in-service minutes with no e-bike available, in minutes."
         data_type: int64
@@ -180,7 +180,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: minutes_stale
         description: "Observed minutes in which the station's last report was over an hour old, in minutes."
         data_type: int64
@@ -188,7 +188,7 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0, max_value: 60}
               config:
-                where: "{{ \"hour_start >= timestamp_sub(current_timestamp(), interval 3 day)\" if target.name == 'prod' else '1 = 1' }}"
+                where: "recent_window:hour_start"
       - name: avg_bikes_available
         description: "Average bikes available over the observed minutes, in bikes."
         data_type: float64
