@@ -1,6 +1,6 @@
 # Design: citibike-pipeline
 
-How the pipeline is built and why. Decisions are numbered in [`decisions.md`](decisions.md) (D1–D23). Grain and modeling choices are explained in depth in [`modeling.md`](modeling.md).
+How the pipeline is built and why. Decisions are numbered in [`decisions.md`](decisions.md) (D1–D34). Grain and modeling choices are explained in depth in [`modeling.md`](modeling.md).
 
 ## 1. The question
 
@@ -51,7 +51,7 @@ flowchart LR
 | Component | Where it runs | Why |
 |---|---|---|
 | Poller | Railway worker | Railway cron can't run more often than every 5 minutes; a worker loop aligned to the minute can (D8). It needs no pandas and no GCS SDK, so it uses about 55 MB. |
-| Backup collector | Owner's PC | Station history can't be backfilled. A second feed covers poller outages until Railway has 7 clean days (D10). |
+| Backup collector | My PC | Station history can't be backfilled. A second feed covers poller outages until Railway has 7 clean days (D10). |
 | Raw landing | GCS | The feed's bytes, unchanged. GCS is the system of record, and BigQuery `raw` can be reloaded from it (D9). |
 | Load | Dagster asset in the hourly job | Free batch load jobs, idempotent through the ledger `raw._loaded_files` (D3, D9). |
 | Transform | dbt on BigQuery, run by Dagster as a one-shot container | No daemon is left running (D8). Hourly runs build the minute fact only, and a daily run builds everything with every test (D15). |
@@ -212,7 +212,7 @@ BigQuery on-demand pricing bills bytes scanned, with a 10 MB minimum per table r
 - **Watermarks are resolved to literals** before the query runs, because BigQuery prunes only on constants.
 - **The minute fact is insert-only**, with a keyless MERGE (`ON FALSE`), so there is no partition rewrite.
 - **Daily models use `insert_overwrite` on static date partitions**: the last 3 New York days are replaced (D18).
-- **Hourly vs daily (D15):** the hourly job runs the load, the minute fact and its tagged tests (about 2–25 MB per model). The 06:00 UTC daily run builds everything and every test. Large-fact tests use a 3-day `where` window in prod.
+- **Hourly vs daily (D15):** the hourly job runs the load, the minute fact, its tagged tests and the two live marts (D33) (about 2–25 MB per model). The 06:00 UTC daily run builds everything and every test. Large-fact tests use a 3-day `where` window in prod.
 - **CI** builds one day of GBFS and one month of trips into a dataset named after the run, then drops it.
 - **Physical storage billing** (D14) charges compressed bytes. Station status repeats heavily from minute to minute, so it compresses well.
 

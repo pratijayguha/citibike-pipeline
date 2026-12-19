@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-17 01:20 UTC (phase 2). Everything planned for phase 2 is built and running. The open items are below.
+Last updated: 2026-12-17 01:20 UTC (phase 2). Everything planned for phase 2 is built and running. The open items are below. Model, test and metric counts re-checked against the code on 2026-12-19.
 
 ## Running
 - **Railway `poller`** (project `spirited-analysis`, production): always-on worker. It polls GBFS at second :30 of each minute and writes to `gs://citibike-raw-landing-dump/raw/gbfs/<feed>/dt=YYYY-MM-DD/`. Live since 2026-12-16 22:20 UTC, with a file in every minute so far (61 of 61, 22:21–23:21).
@@ -15,7 +15,7 @@ Last updated: 2026-12-17 01:20 UTC (phase 2). Everything planned for phase 2 is 
 - **CI** (GitHub Actions) on every push and PR: pytest; `dbt build --target ci` into a per-run dataset (one day of GBFS, one month of trips) that is dropped afterwards; sqlfluff. It is green.
 
 ## Done
-- Decisions D7–D31 are in `docs/decisions.md`. D27–D31 cover the extra feeds.
+- Decisions D1–D34 are in `docs/decisions.md`. D27–D31 cover the extra feeds.
 - **Ingest:**
   - The poller (`poller/`).
   - The PC backup sync (`ingest/sync_pc_to_gcs.py`). The PC backfill from 2026-12-16 21:07 UTC is complete.
@@ -27,13 +27,13 @@ Last updated: 2026-12-17 01:20 UTC (phase 2). Everything planned for phase 2 is 
   - A warn-level test (`assert_ebikes_feed_still_empty`) fires when `ebikes_at_stations` starts listing stations.
   - Future joins (download-later sources) are listed in DESIGN.md §3.
 - **dbt on BigQuery:**
-  - 28 models, a station SCD2 snapshot, 2 seeds, about 170 tests, contracts on the facts, dims and marts, and an exposure for the dashboard.
+  - 35 models, a station SCD2 snapshot, 2 seeds, 210 tests, contracts on the facts, dims and marts, and an exposure for the dashboard.
   - Every target builds: `dev`, `ci` and `prod`.
   - The station SCD2 is built two ways: the snapshot, plus a rebuild from raw.
   - Facts: availability at minute and hour grain, trips, station-hour trips and inferred rebalancing visits.
   - Dimensions: station (with Census-polygon boroughs), date, time of day and weather.
   - Marts: station-day availability and SLA, 5-minute system curve, rush-hour stockouts, demand-versus-availability gap, rebalancing need and feed coverage.
-  - The MetricFlow semantic layer: 5 semantic models, 21 metrics and 3 saved queries. `mf validate-configs` passes (`docs/semantic_layer.md`).
+  - The MetricFlow semantic layer: 6 semantic models, 22 metrics and 3 saved queries. `mf validate-configs` passes (`docs/semantic_layer.md`).
 - **Dagster:** load → dbt → asset checks, packaged as `transform/Dockerfile`. It ran by hand against prod: the daily job passed 174/174 and the hourly job passed.
 - **Evidence dashboard** (`dashboard/`): 6 pages, live at https://pratijayguha.github.io/citibike-pipeline/. It is rebuilt daily at 07:00 UTC by the pages workflow, or by hand with `gh workflow run pages.yml`.
 - **Coverage fix (2026-12-17 01:20 UTC).**
@@ -51,11 +51,11 @@ Last updated: 2026-12-17 01:20 UTC (phase 2). Everything planned for phase 2 is 
 | `poller` | 3.05 GB-min of memory and 0.096 vCPU-min over 61 minutes, about 0.05 GB on average | ~$0.53 |
 | `transform` | about 0.43 GB-min and 0.37 vCPU-min per hourly run, 720 runs a month (daily runs are a little heavier) | ~$0.20 |
 
-**BigQuery queries** are projected at about 35–50 GB a month, against the 1 TiB free tier:
+**BigQuery queries** are projected at about 115–130 GB a month, against the 1 TiB free tier. About 80 GB of that is the hourly rebuild of the 5-minute mart (D33); the rest is the D24 estimate:
 
 | Run | Processed |
 |---|---|
-| Hourly | 2 models, tens of MB per run |
+| Hourly | 3 models, under about 0.25 GB per run (D33) |
 | Daily | about 0.2–0.5 GB a run, which will grow slowly with the 3-day test windows |
 | Full (monthly) | about 5 GB |
 | CI | about 1–2 GB per run |
@@ -69,22 +69,22 @@ Last updated: 2026-12-17 01:20 UTC (phase 2). Everything planned for phase 2 is 
 
 The physical size can't be measured, because the service account can't read `INFORMATION_SCHEMA.TABLE_STORAGE`. Expect a few cents a month of storage once the 10 GiB free tier is passed. Re-check after a month.
 
-**GCS:** about 120 MB a day of gzipped JSON, a few cents a month. The Coldline rule needs the owner (item 1 below).
+**GCS:** about 120 MB a day of gzipped JSON, a few cents a month. I still have to add the Coldline rule (item 1 below).
 
 ## Public release (2026-12-16)
 
 Checklist:
 - [x] **Secrets sweep.** There are no keys or tokens in the tree or in git history (`git log -p` grep for private keys, `gho_`/`ghp_` and the Railway token). Credentials live only in `~/.config/citibike/` (mode 600), in Railway service variables and in the GitHub secret `GCP_SA_JSON`. `.gitignore` covers `*.env`, `gcp*.json` and `*-sa.json`.
 - [x] **Absolute paths.** None are left in the tree; the collector unit now uses `%h`. An old commit (`8a928d7`) still contains `/home/<user>/…`, which shows only the GitHub username.
-- [x] **Internal notes.** Agent briefs are kept out of the repo, and history was squashed into one commit before release.
-- [ ] **After flipping:** set the repo variable `PAGES_ENABLED=true`, enable Pages (source: GitHub Actions), run the "pages" workflow once, and uncomment its daily schedule. The exposure URL in `dbt/models/exposures.yml` already points at `https://pratijayguha.github.io/citibike-pipeline/`.
+- [x] **Internal notes.** My briefs to the coding agents are kept out of the repo, and history was squashed into one commit before release.
+- [x] **After going public:** the repo variable `PAGES_ENABLED=true` is set, Pages is enabled (source: GitHub Actions), and the "pages" workflow runs on its daily schedule. The exposure URL in `dbt/models/exposures.yml` points at `https://pratijayguha.github.io/citibike-pipeline/`.
 - [ ] **Optional:** re-take the dashboard screenshots after a few days of data. Today's show the first evening only.
 
-## Needs the owner
-Each item has a default, and I'm proceeding on the default meanwhile.
-1. **GCS lifecycle rule (Coldline after 30 days on `raw/`).** The service account gets a 403 on bucket metadata, so it can't set this. In the console: Bucket → Lifecycle → add the rule "Set storage class to Coldline, age 30 days, prefix `raw/`". *Default:* no rule; Standard storage costs a few cents a month.
+## Waiting on me
+Each item has a default, which applies until I change it.
+1. **GCS lifecycle rule (Coldline after 30 days on `raw/`).** The service account gets a 403 on bucket metadata, so I have to set this myself. In the console: Bucket → Lifecycle → add the rule "Set storage class to Coldline, age 30 days, prefix `raw/`". *Default:* no rule; Standard storage costs a few cents a month.
 2. **Basemap on the stations page.** CARTO tiles now need an API key, so the dashboard uses Esri World Light Gray (no key, with attribution). *Default:* keep Esri. The alternative is OpenStreetMap tiles.
-3. **Retiring the PC collector.** After 7 clean Railway days (earliest 2026-12-23), the PC timers could be stopped. *Default:* I don't stop them; that's the owner's call.
+3. **Retiring the PC collector.** After 7 clean Railway days (earliest 2026-12-23), the PC timers could be stopped. *Default:* they keep running until I decide to stop them.
 4. **2026-12 trip data** is published around mid-January. *Default:* load it by hand with `ingest/load_static_bq.py --months 202612`, then run `run_once.py --job full`. Automating the monthly download is a possible next step.
 
 ## Known limitations
