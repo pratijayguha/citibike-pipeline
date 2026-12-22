@@ -146,3 +146,41 @@
 {% macro default__hour_spine_since(d) -%}
   select unnest(generate_series(timestamp '{{ d }}', date_trunc('hour', now()::timestamp), interval 1 hour)) as date_hour
 {%- endmacro %}
+
+{#- Calendar names and the ISO week number of a DATE. -#}
+{% macro month_name(date_col) -%}
+  {{ return(adapter.dispatch('month_name')(date_col)) }}
+{%- endmacro %}
+{% macro bigquery__month_name(d) -%} format_date('%B', {{ d }}) {%- endmacro %}
+{% macro default__month_name(d) -%} monthname({{ d }}) {%- endmacro %}
+
+{% macro day_name(date_col) -%}
+  {{ return(adapter.dispatch('day_name')(date_col)) }}
+{%- endmacro %}
+{% macro bigquery__day_name(d) -%} format_date('%A', {{ d }}) {%- endmacro %}
+{% macro default__day_name(d) -%} dayname({{ d }}) {%- endmacro %}
+
+{% macro iso_week(date_col) -%}
+  {{ return(adapter.dispatch('iso_week')(date_col)) }}
+{%- endmacro %}
+{% macro bigquery__iso_week(d) -%} extract(isoweek from {{ d }}) {%- endmacro %}
+{% macro default__iso_week(d) -%} extract(week from {{ d }}) {%- endmacro %}
+
+{#- Points and polygons for st_contains. DuckDB (spatial extension) is planar and BigQuery is geodesic: at borough
+    size they can differ only for a station a few metres from a boundary. -#}
+{% macro geography_from_wkt(col) -%}
+  {{ return(adapter.dispatch('geography_from_wkt')(col)) }}
+{%- endmacro %}
+{% macro bigquery__geography_from_wkt(col) -%} st_geogfromtext({{ col }}) {%- endmacro %}
+{% macro default__geography_from_wkt(col) -%} st_geomfromtext({{ col }}) {%- endmacro %}
+
+{% macro geography_point(lon, lat) -%}
+  {{ return(adapter.dispatch('geography_point')(lon, lat)) }}
+{%- endmacro %}
+{% macro bigquery__geography_point(lon, lat) -%} st_geogpoint({{ lon }}, {{ lat }}) {%- endmacro %}
+{% macro default__geography_point(lon, lat) -%} st_point({{ lon }}, {{ lat }}) {%- endmacro %}
+
+{#- Column contracts name BigQuery's float64. DuckDB lacks the name, so give it one before a local run. -#}
+{% macro local_types() -%}
+  {%- if target.type == 'duckdb' -%} create type if not exists float64 as double {%- endif -%}
+{%- endmacro %}

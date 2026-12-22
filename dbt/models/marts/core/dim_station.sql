@@ -18,7 +18,7 @@ with snapshot as (
 boroughs as (
     select
         borough,
-        st_geogfromtext(boundary_wkt) as boundary
+        {{ geography_from_wkt('boundary_wkt') }} as boundary
     from {{ ref('nyc_boroughs') }}
 ),
 
@@ -28,7 +28,7 @@ located as (
         coalesce(b.borough, 'Outside NYC') as borough
     from snapshot as s
     left join boroughs as b
-        on st_contains(b.boundary, st_geogpoint(s.longitude, s.latitude))
+        on st_contains(b.boundary, {{ geography_point('s.longitude', 's.latitude') }})
 ),
 
 final as (
@@ -39,7 +39,7 @@ final as (
         station_name,
         latitude,
         longitude,
-        capacity,
+        cast(capacity as int64) as capacity,
         region_id,
         has_charging,
         borough,

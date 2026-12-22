@@ -24,11 +24,11 @@ joined as (
         d.date_day,
         extract(year from d.date_day) as year,
         extract(month from d.date_day) as month,
-        format_date('%B', d.date_day) as month_name,
+        {{ month_name('d.date_day') }} as month_name,
         extract(day from d.date_day) as day_of_month,
-        mod(extract(dayofweek from d.date_day) + 5, 7) + 1 as day_of_week,
-        format_date('%A', d.date_day) as day_name,
-        extract(isoweek from d.date_day) as iso_week,
+        {{ day_of_week_iso('d.date_day') }} as day_of_week,
+        {{ day_name('d.date_day') }} as day_name,
+        {{ iso_week('d.date_day') }} as iso_week,
         h.holiday_name
     from days as d
     left join holidays as h on d.date_day = h.holiday_date

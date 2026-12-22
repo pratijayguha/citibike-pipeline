@@ -50,6 +50,9 @@ vars:
   am_rush: [7, 10]
   pm_rush: [16, 19]
 
+on-run-start:
+  - "{{ local_types() }}"
+
 models:
   citibike:
     +persist_docs: {relation: true, columns: true}

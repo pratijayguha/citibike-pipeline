@@ -20,4 +20,4 @@ snapshots:
         - region_id
         - has_charging
       hard_deletes: invalidate
-      dbt_valid_to_current: "timestamp('9999-12-31')"
+      dbt_valid_to_current: "{{ \"timestamp('9999-12-31')\" if target.type == 'bigquery' else \"timestamp '9999-12-31'\" }}"
