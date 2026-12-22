@@ -76,7 +76,7 @@ semantic_models:
         expr: extract(hour from hour_start_local)
       - name: is_weekend
         type: categorical
-        expr: extract(dayofweek from service_date) in (1, 7)
+        expr: "extract(dayofweek from service_date) in {{ '(1, 7)' if target.type == 'bigquery' else '(0, 6)' }}"
     measures:
       - name: hourly_minutes_in_service
         description: In-service minutes in the hour.
@@ -136,7 +136,7 @@ semantic_models:
       - name: is_weekend
         description: Whether the trip started on a Saturday or Sunday, New York time.
         type: categorical
-        expr: extract(dayofweek from start_date_local) in (1, 7)
+        expr: "extract(dayofweek from start_date_local) in {{ '(1, 7)' if target.type == 'bigquery' else '(0, 6)' }}"
     measures:
       - name: trip_count
         description: Number of trips.
