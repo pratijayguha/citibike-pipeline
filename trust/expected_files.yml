@@ -1,0 +1,25 @@
+# What should be loaded, pinned by hand when a monthly file arrives. Observed first and last dates can't show a missing
+# file or a part day, so the trust record compares what is loaded with this list.
+# Citi Bike files a ride under the month it ended in.
+trips:
+  first_complete_day: 2025-12-01
+  last_complete_day: 2026-11-30
+  part_days:
+    2025-11-30: only the rides that ended in December
+  closed_days:      # no rides because Citi Bike was shut, so not a gap in the data
+    2026-02-23: Citi Bike was shut for the blizzard, from 8 p.m. on 22 February to about 6 a.m. on 24 February
+  notes:
+    2026-11-30: rides still out at midnight arrive with December's file (there were 137 a year earlier)
+  files:        # month: rows
+    "202512": 2091620
+    "202601": 1816391
+    "202602": 1219444
+    "202603": 2945753
+    "202604": 3860371
+    "202605": 4694878
+    "202606": 5384468
+    "202607": 4993137
+    "202608": 5246236
+    "202609": 4982855
+    "202610": 5088365
+    "202611": 3729718

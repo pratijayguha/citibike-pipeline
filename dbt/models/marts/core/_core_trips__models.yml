@@ -11,7 +11,9 @@ models:
         description: Trip identifier.
         data_type: string
         data_tests:
-          - unique
+          - unique:
+              config:
+                meta: {rule: "R2: Each ride counts once."}
           - not_null
       - name: started_at
         description: Trip start, UTC.

@@ -93,6 +93,8 @@ semantic_models:
 
   - name: trips
     description: "Grain: one row per Citi Bike trip (ride_id)."
+    config:
+      meta: {owner: pratijayguha}
     model: ref('fct_trips')
     defaults:
       agg_time_dimension: started_at
@@ -112,7 +114,7 @@ semantic_models:
         expr: start_date_local
       - name: start_weather
         type: foreign
-        expr: timestamp_trunc(started_at, hour)
+        expr: "{{ 'timestamp_trunc(started_at, hour)' if target.type == 'bigquery' else \"date_trunc('hour', started_at)\" }}"
     dimensions:
       - name: started_at
         description: New York date the trip started.
@@ -162,6 +164,8 @@ semantic_models:
   # The same trips by when and where they ended, so arrivals can be set against departures.
   - name: trip_ends
     description: "Grain: one row per Citi Bike trip (ride_id), by its end day and end station."
+    config:
+      meta: {owner: pratijayguha}
     model: ref('fct_trips')
     defaults:
       agg_time_dimension: ended_at
