@@ -55,3 +55,13 @@ def test_daily_excludes_static_trip_models():
     assert not any(k.endswith("fct_trips") for k in daily)
     assert any(k.endswith("fct_trips") for k in full)
     assert any(k.endswith("mart_station_day_availability") for k in daily)
+
+
+def test_every_job_parses_dbt_afresh():
+    """Partition dates sit in config(), so a cached parse overwrites the wrong days (D35)."""
+    try:
+        from citibike_dagster.assets import dbt_build_args
+    except Exception as e:
+        pytest.skip(str(e))
+    for job in ("hourly_job", "daily_job", "full_job"):
+        assert "--no-partial-parse" in dbt_build_args(job)

@@ -20,7 +20,7 @@
   {{ return(adapter.dispatch('nyc_local_to_utc')(col)) }}
 {%- endmacro %}
 {% macro bigquery__nyc_local_to_utc(col) -%} timestamp({{ col }}, 'America/New_York') {%- endmacro %}
-{#- In the repeated hour when clocks go back, BigQuery takes the first (UTC-4) pass and DuckDB the second. -#}
+{#- Match BigQuery's choice of the first occurrence when New York repeats an hour. -#}
 {% macro default__nyc_local_to_utc(col) -%}
   case
     when timezone('America/New_York', ({{ col }} + interval 4 hour)::timestamptz) = {{ col }} then {{ col }} + interval 4 hour
@@ -55,6 +55,12 @@
 {%- endmacro %}
 {% macro bigquery__minutes_between(a, b) -%} timestamp_diff({{ b }}, {{ a }}, minute) {%- endmacro %}
 {% macro default__minutes_between(a, b) -%} date_sub('minute', {{ a }}, {{ b }}) {%- endmacro %}
+
+{% macro seconds_between(start_col, end_col) -%}
+  {{ return(adapter.dispatch('seconds_between')(start_col, end_col)) }}
+{%- endmacro %}
+{% macro bigquery__seconds_between(a, b) -%} timestamp_diff({{ b }}, {{ a }}, second) {%- endmacro %}
+{% macro default__seconds_between(a, b) -%} date_sub('second', {{ a }}, {{ b }}) {%- endmacro %}
 
 {% macro add_minutes(col, n) -%}
   {{ return(adapter.dispatch('add_minutes')(col, n)) }}

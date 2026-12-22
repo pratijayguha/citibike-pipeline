@@ -3,8 +3,11 @@
     this view would stop BigQuery pushing filters on raw's partition column (started_at)
     and `_loaded_at` down to raw. fct_trips dedupes on ride_id.
     Raw started_at/ended_at are NYC wall-clock DATETIMEs; started_at_local/ended_at_local
-    keep them as is, started_at/ended_at are the same instants as UTC TIMESTAMPs. -#}
+    keep them as is. UTC timestamps default to the first occurrence of a repeated hour.
+    A trip that appears to end before it starts can identify the second occurrence. -#}
 {{ config(tags=['static']) }}
+
+{%- set later_end = add_minutes('ended_at', 60) -%}
 
 with source as (
     select * from {{ source('citibike', 'trips') }}
@@ -37,6 +40,21 @@ renamed as (
         _source_month as source_month,
         _loaded_at as loaded_at
     from source
+),
+
+resolved as (
+    select
+        * {{ 'except' if target.type == 'bigquery' else 'exclude' }} (ended_at),
+        case
+            -- Moving the end by one hour must preserve its NYC wall-clock time and restore trip order.
+            when
+                ended_at < started_at
+                and {{ later_end }} > started_at
+                and {{ to_nyc_local(later_end) }} = ended_at_local
+                then {{ later_end }}
+            else ended_at
+        end as ended_at
+    from renamed
 )
 
 select
@@ -48,7 +66,7 @@ select
     ended_at_local,
     started_at,
     ended_at,
-    timestamp_diff(ended_at, started_at, second) as duration_seconds,
+    {{ seconds_between('started_at', 'ended_at') }} as duration_seconds,
     start_station_short_name,
     start_station_name,
     end_station_short_name,
@@ -62,4 +80,4 @@ select
     has_end_station,
     source_month,
     loaded_at
-from renamed
+from resolved

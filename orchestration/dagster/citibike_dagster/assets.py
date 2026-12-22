@@ -137,13 +137,20 @@ class CitibikeTranslator(DagsterDbtTranslator):
 ensure_manifest()
 
 
+def dbt_build_args(job_name: str) -> list[str]:
+    # daily_incremental_config() puts dates in config(), which dbt caches when it parses.
+    # The image's cached parse holds the build day's dates, so every run must parse afresh:
+    # otherwise insert_overwrite deletes old partitions and inserts recent rows twice (D35).
+    args = ["build", "--no-partial-parse"]
+    if job_name == "hourly_job":
+        # The hourly job also rebuilds the live marts; rewrite only today's partition (D33).
+        args += ["--vars", '{"mart_window_days": 0}']
+    return args
+
+
 @dbt_assets(manifest=dbt_project.manifest_path, project=dbt_project,
             dagster_dbt_translator=CitibikeTranslator())
 def citibike_dbt_assets(context: AssetExecutionContext, dbt: DbtCliResource):
     # Tests run inside `dbt build` and surface as asset checks. dagster-dbt adds --select
     # for the subset of assets the job selected (hourly vs daily, decision D15).
-    args = ["build"]
-    if context.run.job_name == "hourly_job":
-        # The hourly job also rebuilds the live marts; rewrite only today's partition (D33).
-        args += ["--vars", '{"mart_window_days": 0}']
-    yield from dbt.cli(args, context=context).stream()
+    yield from dbt.cli(dbt_build_args(context.run.job_name), context=context).stream()
