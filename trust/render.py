@@ -25,8 +25,8 @@ def engine(semantic_manifest: Path) -> MetricFlowEngine:
     return MetricFlowEngine(SemanticManifestLookup(manifest), _RenderOnly())
 
 
-def sql(mf: MetricFlowEngine, metric: str, group_by=(), where=()) -> str:
-    request = {"metric_names": [metric]}
+def sql(mf: MetricFlowEngine, metric: str | list[str], group_by=(), where=()) -> str:
+    request = {"metric_names": [metric] if isinstance(metric, str) else metric}
     if group_by:
         request["group_by_names"] = list(group_by)
     if where:

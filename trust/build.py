@@ -4,7 +4,7 @@ Run once a day, and before metric code is released. It runs the dbt tests, count
 Citi Bike's files, compares that with what MetricFlow returns, and saves:
 
   records.json    per metric: definition, lineage, tests, rules, owner, the second count, and the versions all this covers
-  cells.parquet   every cell of the comparison, with both values
+  second_<table>.parquet    the second count, one file per set of cuts
   run_results.json, manifest.json, semantic_manifest.json    dbt's own files from this run
 
 Nothing is checked when a question is asked: readers of these files compare versions, and say so when they differ.
@@ -25,9 +25,23 @@ import duckdb
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-SECOND_SQL = ROOT / "trust/second_calc/trips.sql"
+SECOND_SQL = ROOT / "trust/second_calc"
 EXPECTED = ROOT / "trust/expected_files.yml"
-SECOND_COUNT_CUT = ["metric_time__day", "ride__rideable_type", "ride__member_type"]
+# The second counts: for each saved table its metrics, and per cut the column of the count and MetricFlow's name for it.
+# Station names and boroughs come from the served station list on both sides, so a mistake in that list is not seen.
+STARTS = ("trips", "ebike_trips", "member_trips", "valid_trips", "total_ride_minutes")
+BIKE_AND_RIDER = {"rideable_type": "ride__rideable_type", "member_type": "ride__member_type"}
+SECOND = {
+    "by_hour": (STARTS, {"day": "metric_time__day", "start_hour": "ride__start_hour", "day_name": "start_day__day_name",
+                         "is_weekend": "ride__is_weekend", **BIKE_AND_RIDER}),
+    "by_station": (STARTS, {"day": "metric_time__day", "station_name": "station_short_name__station_name",
+                            "borough": "station_short_name__borough", "is_round_trip": "ride__is_round_trip", **BIKE_AND_RIDER}),
+    "by_route": (STARTS, {"day": "metric_time__day", "borough": "station_short_name__borough",
+                          "end_borough": "end_station__end_borough", **BIKE_AND_RIDER}),
+    "ends_by_station": (("trips_ended",), {"day": "metric_time__day", "station_name": "station_short_name__station_name",
+                                           "borough": "station_short_name__borough"})}
+SHARES = {"ebike_share": ("ebike_trips", "trips"), "member_share": ("member_trips", "trips")}      # what a share should be
+MEASURED = ("total_ride_minutes", *SHARES)      # not whole numbers: the same to six digits is the same
 # The tables a reader is served, and the columns that decide a number.
 SERVED = {
     "fct_trips": "ride_id, started_at, start_date_local, start_hour_local, ended_at_local, start_station_short_name, "
@@ -71,31 +85,58 @@ def coverage(con, expected: dict) -> dict:
 
 # ---------------------------------------------------------------- the second count
 
+def second_sql() -> str:
+    return "\n".join(f.read_text() for f in sorted(SECOND_SQL.glob("*.sql")))
+
+
 def second_count(con, files_root: Path) -> None:
-    """Fill the temp table second_count, and refuse if one ride falls into two cells."""
+    """Fill the temp tables second_<name>, one per entry of SECOND."""
     con.execute(f"set file_search_path = '{files_root}'")
-    sql = SECOND_SQL.read_text()
-    con.execute(f"create or replace temp table second_count as {sql}")
-    total = con.execute("select count(distinct ride_id) from read_parquet('data/trips/parquet/*/trips.parquet')").fetchone()[0]
-    cells = con.execute("select coalesce(sum(trips), 0) from second_count").fetchone()[0]
-    if total != cells:
-        raise SystemExit(f"{cells - total} rides fall into two cells of the second count; it can't be summed")
+    con.execute((SECOND_SQL / "rides.sql").read_text())
+    measures = (SECOND_SQL / "measures.sql").read_text()
+    stations = "(select short_name, station_name, borough from main.dim_station_current)"
+    for name, (_, cuts) in SECOND.items():
+        if name == "ends_by_station":
+            query = f"""select end_day as day, s.station_name, s.borough, count(*) as trips_ended
+                from rides left join {stations} as s on s.short_name = end_station_id group by all"""
+        else:
+            named = {"borough": "s.borough", "station_name": "s.station_name", "end_borough": "e.borough as end_borough"}
+            columns = [named.get(c, c) for c in cuts]
+            joins = f"left join {stations} as s on s.short_name = start_station_id " if "borough" in cuts else ""
+            joins += f"left join {stations} as e on e.short_name = end_station_id" if "end_borough" in cuts else ""
+            query = f"select {', '.join(columns)}, {measures} from rides {joins} group by all"
+        con.execute(f"create or replace temp table second_{name} as {query}")
 
 
-def compare(con, main_sql: str) -> dict:
-    """Outer-join both counts cell by cell into the temp table cells. A cell only one side has is a difference."""
-    con.execute(f"""create or replace temp table cells as
-        select coalesce(m.day, s.day) as day, coalesce(m.rideable_type, s.rideable_type) as rideable_type,
-               coalesce(m.member_type, s.member_type) as member_type, m.trips as trips_main, s.trips as trips_second
-        from (select cast(metric_time__day as date) as day, ride__rideable_type as rideable_type,
-                     ride__member_type as member_type, cast(trips as bigint) as trips from ({main_sql})) as m
-        full outer join second_count as s
-            on m.day = s.day and m.rideable_type = s.rideable_type and m.member_type = s.member_type
-        order by all""")
-    n, bad, gap = con.execute("""
-        select count(*), count(*) filter (trips_main is distinct from trips_second),
-               coalesce(max(abs(coalesce(trips_main, 0) - coalesce(trips_second, 0))), 0) from cells""").fetchone()
-    return {"cells": n, "cells_differing": bad, "largest_gap": int(gap)}
+def differs(metric: str, main: str, second: str) -> str:
+    """The rule for "not the same", as SQL. An unknown second value is no difference."""
+    if metric in MEASURED:
+        return f"({second} is not null and ({main} is null or abs({main} - {second}) > 1e-6 * abs({second})))"
+    return f"({second} is not null and {main} is distinct from {second})"
+
+
+def both_sides(metrics, cuts, main_sql: str, second_sql: str) -> str:
+    """Both counts, group by group, as <metric>_main and <metric>_second. A group only one side has counts 0 on the other,
+    or null for a share.
+    main_sql and second_sql give the columns cuts and metrics. A second value stays null where the files can't give one."""
+    keys = "".join(f"{c}, " for c in cuts)
+    none = {m: "null" if m in SHARES else "0" for m in metrics}
+    sums = ", ".join(f"coalesce(sum({m}) filter (side = 1), {none[m]}) as {m}_main, case when count(*) filter (side = 2) = 0 "
+                     f"then {none[m]} else sum({m}) filter (side = 2) end as {m}_second" for m in metrics)
+    listed = ", ".join(metrics)
+    return f"""select {keys}{sums} from (select {keys}{listed}, 1 as side from ({main_sql})
+        union all select {keys}{listed}, 2 as side from ({second_sql})) {'group by ' + ', '.join(cuts) if cuts else ''}"""
+
+
+def compare(con, name: str, main_sql: str) -> dict:
+    """How many cells of one table differ, per metric."""
+    metrics, cuts = SECOND[name]
+    renamed = ", ".join([f"{'cast(' + mf + ' as date)' if c == 'day' else mf} as {c}" for c, mf in cuts.items()] + list(metrics))
+    con.execute(f"create or replace temp table cells as "
+                f"{both_sides(metrics, cuts, f'select {renamed} from ({main_sql})', f'from second_{name}')}")
+    counts = ", ".join(f"count(*) filter {differs(m, m + '_main', m + '_second')}" for m in metrics)
+    n, *bad = con.execute(f"select count(*), {counts} from cells").fetchone()
+    return {"metrics": list(metrics), "cuts": list(cuts), "cells": n, "differing": dict(zip(metrics, bad, strict=True))}
 
 
 # ---------------------------------------------------------------- dbt's own files
@@ -195,13 +236,19 @@ def git(*args) -> str:
     return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout
 
 
+def main_queries(mf) -> dict[str, str]:
+    """What MetricFlow gives for each table of the second count."""
+    from . import render
+    return {name: render.sql(mf, list(metrics), list(cuts.values())) for name, (metrics, cuts) in SECOND.items()}
+
+
 def code_version(rendered_sql: str) -> dict:
     return {"pipeline_commit": git("rev-parse", "HEAD").strip(), "uncommitted_changes": sha(d) if (d := git("diff", "HEAD")) else None,
-            "metric_sql": sha(rendered_sql), "second_count_sql": sha(SECOND_SQL.read_text())}
+            "metric_sql": sha(rendered_sql), "second_count_sql": sha(second_sql())}
 
 
 def main() -> None:
-    from trust import render      # needs MetricFlow, which CI's unit tests don't install
+    from . import render      # needs MetricFlow, which CI's unit tests don't install
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--db", type=Path, required=True)
@@ -214,7 +261,7 @@ def main() -> None:
     target.mkdir(parents=True)
 
     def connect():
-        con = duckdb.connect(str(db), read_only=True, config={"memory_limit": "12GB"})
+        con = duckdb.connect(str(db), read_only=True, config={"memory_limit": "10GB"})
         con.execute("set TimeZone = 'UTC'")
         return con
 
@@ -230,21 +277,24 @@ def main() -> None:
     con = connect()
     if fingerprint(con) != before:
         raise SystemExit("the data changed while its tests ran; run this again")
-    main_sql = render.sql(render.engine(target / "semantic_manifest.json"), "trips", SECOND_COUNT_CUT)
+    queries = main_queries(render.engine(target / "semantic_manifest.json"))
     second_count(con, a.files_root.resolve())
-    found = compare(con, main_sql)
-    con.execute(f"copy cells to '{out / 'cells.parquet'}' (format parquet)")
+    found = {name: compare(con, name, sql) for name, sql in queries.items()}
+    for name in SECOND:
+        con.execute(f"copy second_{name} to '{out / f'second_{name}.parquet'}' (format parquet)")
 
     out_records = records(manifest, semantic, results, set(SERVED))
-    rules = re.findall(r"^-- rule (R\d+: .+)$", SECOND_SQL.read_text(), re.M)
+    rules = re.findall(r"^-- rule (R\d+: .+)$", second_sql(), re.M)
     out_records |= {
         "checked_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "coverage": coverage(con, yaml.safe_load(EXPECTED.read_text())["trips"]),
-        "second_count": {"metric": "trips", "by": ["day", "rideable_type", "member_type"], "rules": rules, **found},
-        "versions": {"data": before, "dbt_invocation": run["metadata"]["invocation_id"], **code_version(main_sql)}}
+        "second_count": {"tables": found, "rules": rules},
+        "versions": {"data": before, "dbt_invocation": run["metadata"]["invocation_id"], **code_version("\n".join(queries.values()))}}
     (out / "records.json").write_text(json.dumps(out_records, indent=1) + "\n")
     failed = {t for m in out_records["models"].values() for t in m["tests"]["failed"]}
-    print(f"second count: {found['cells']:,} cells, {found['cells_differing']:,} differ, largest gap {found['largest_gap']:,}")
+    for name, x in found.items():
+        bad = {m: n for m, n in x["differing"].items() if n}
+        print(f"second count {name}: {x['cells']:,} cells; differing: {bad or 'none'}")
     print(f"tests failed: {sorted(failed) or 'none'}")
     if out_records["coverage"]["missing_days"] or out_records["coverage"]["files"]:
         print(f"coverage: {out_records['coverage']['missing_days']} {out_records['coverage']['files']}")
