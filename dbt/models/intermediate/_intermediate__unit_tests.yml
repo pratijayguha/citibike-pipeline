@@ -1,0 +1,15 @@
+version: 2
+
+unit_tests:
+  # Polls of one report can disagree on the counts (about 1% of reports). The model must always pick the same one.
+  - name: station_report_uses_the_values_of_its_first_poll
+    model: int_station_status_changes
+    given:
+      - input: ref('stg_gbfs__station_status')
+        rows:
+          - {station_id: a, last_reported_at: "2026-12-16 22:17:37", polled_at: "2026-12-16 22:19:30", bikes_available: 24, docks_available: 11, bikes_disabled: 6, docks_disabled: 1, ebikes_available: 3, is_installed: true, is_renting: true, is_returning: true}
+          - {station_id: a, last_reported_at: "2026-12-16 22:17:37", polled_at: "2026-12-16 22:18:05", bikes_available: 26, docks_available: 9, bikes_disabled: 5, docks_disabled: 0, ebikes_available: 4, is_installed: true, is_renting: true, is_returning: true}
+          - {station_id: a, last_reported_at: "2026-12-16 22:17:37", polled_at: "2026-12-16 22:18:30", bikes_available: 25, docks_available: 10, bikes_disabled: 7, docks_disabled: 2, ebikes_available: 5, is_installed: true, is_renting: true, is_returning: true}
+    expect:
+      rows:
+        - {station_id: a, bikes_available: 26, docks_available: 9, bikes_disabled: 5, docks_disabled: 0, ebikes_available: 4}

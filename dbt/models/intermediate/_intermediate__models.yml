@@ -76,7 +76,7 @@ models:
       - name: first_polled_at
         description: "UTC timestamp of the first poll that saw this report."
       - name: bikes_available
-        description: "Bikes available at the report, in bikes (any_value across duplicate polls)."
+        description: "Bikes available at the report, in bikes (from the first poll that saw the report)."
       - name: ebikes_available
         description: "E-bikes available at the report, in bikes."
       - name: bikes_disabled
