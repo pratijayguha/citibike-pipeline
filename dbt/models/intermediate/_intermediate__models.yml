@@ -67,7 +67,7 @@ models:
     description: >
       Grain: one row per (station_id, last_reported_at) = one distinct station report (ephemeral). Both feeds (Railway poller and
       PC backup) and repeated polls of an unchanged report collapse here (decision D10); the first poll that saw the report is kept.
-      Only polls in the recent local-days window are read.
+      Reads the full history; the calling model limits its own output (D36).
     columns:
       - name: station_id
         description: "GBFS station id."

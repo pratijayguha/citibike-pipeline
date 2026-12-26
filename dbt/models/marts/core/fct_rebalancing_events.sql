@@ -134,3 +134,5 @@ select
 from visits as j
 left join effect as e
     on j.station_id = e.station_id and j.event_at = e.event_at
+-- insert only the days this run replaces; visits are built from the full history
+where {{ recent_local_days_filter('j.event_at') }}
