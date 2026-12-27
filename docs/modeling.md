@@ -46,6 +46,23 @@ Each model's grain and the choices behind it, written the way an interviewer wou
 - **`dim_station_current`:** one row per live station, for marts and the dashboard.
 - **Borough:** a point-in-polygon test against Census county boundaries (D21).
 
+#### Known issue: a moved station's history is split across ids (noticed 2026-12-27, not fixed)
+Citi Bike moves stations for road work and construction, and a move ends one `station_id` and starts another. A station can also change id without moving. Nothing in the feed links the old id to the new one, so the models treat them as separate stations. Two cases so far, both listed as relocations on [Citi Bike's service page](https://citibikenyc.com/service):
+
+| Station | `station_id` | `short_name` | In the feed (New York time) |
+|---|---|---|---|
+| Washington Pl & Greene St | `1934749166596673908` | 5755.15 | until Dec 23, 10:36 am |
+| Washington Square E, temporary id | `1849472937682331830` | 5755.09_Pillar | Dec 19 to 21 with no bikes, then Dec 23, 10:38 am to Dec 25, 8:46 am |
+| Washington Square E, current id | `66db67d2-0aca-11e7-82f6-3863bb44ef7c` | 5755.09 | from Dec 25, 8:23 am |
+| DeKalb Ave & S Portland Ave | `1861271680294357158` | 4546.06 | until Dec 26, 11:31 am, with no bikes since live data began |
+| S Oxford St & DeKalb Ave | `2299172991276622558` | 4546.09 | from Dec 21, 6:54 pm |
+
+- **Effect on one station's history:** a query on one id, or on `dim_station_current`, starts at the latest id. `mart_rebalancing_need` counts 3 observed days for Washington Square E.
+- **Handover:** on Dec 25 both Washington Square E ids were live for 24 minutes while the bikes were moved from one to the other in the feed. `fct_rebalancing_events` has a false drop-off of 26 bikes at 8:32 am from this. For a joined history, take the current id from 8:32 am and drop the temporary id from then on.
+- **Test:** the `relationships` test from `fct_station_availability_minute` to `dim_station_current` warns for about three days after an id leaves. That is expected. A sudden jump in the count is not.
+- **Why it can wait:** nothing is lost. Raw keeps every poll with its original id, name and position, so the history can be joined later for any past date.
+- **Possible fix:** a seed that maps old ids to new ones with the handover time, kept by hand from the service page. A moved station is a different place, so the seed should tell a move from a change of id only.
+
 ### `dim_date`, `dim_time_of_day`, `dim_weather_hour`
 - **`dim_date`:** one row per date, with ISO day of week, US federal holidays (seed) and `is_workday`. Rush-hour marts use workdays only.
 - **`dim_time_of_day`:** one row per minute of the day, with 5- and 15-minute slots and day parts (rush windows come from vars).
