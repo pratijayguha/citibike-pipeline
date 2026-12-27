@@ -47,7 +47,7 @@ Each model's grain and the choices behind it, written the way an interviewer wou
 - **Borough:** a point-in-polygon test against Census county boundaries (D21).
 
 #### Known issue: a moved station's history is split across ids (noticed 2026-12-27, not fixed)
-Citi Bike moves stations for road work and construction, and a move ends one `station_id` and starts another. A station can also change id without moving. Nothing in the feed links the old id to the new one, so the models treat them as separate stations. Two cases so far, both listed as relocations on [Citi Bike's service page](https://citibikenyc.com/service):
+Citi Bike moves stations for road work and construction, and a move ends one `station_id` and starts another. A station can also change id without moving. Nothing in the feed links the old id to the new one, so the models treat them as separate stations. A look back over a year of trips found about 47 likely moves, and moved stations get no demand history in the rankings ([`station_moves.md`](station_moves.md)). The two seen in the live data, both listed as relocations on [Citi Bike's service page](https://citibikenyc.com/service):
 
 | Station | `station_id` | `short_name` | In the feed (New York time) |
 |---|---|---|---|

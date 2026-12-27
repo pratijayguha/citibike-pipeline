@@ -92,4 +92,4 @@ Each item has a default, which applies until I change it.
 - "Riders affected per week" sums only the hour-of-week cells observed so far. It is an under-count until a full week is in.
 - The rebalancing inference is a heuristic (D22, D26). Its before/after comparison is descriptive, not causal (`docs/modeling.md`).
 - `dim_date` and `dim_time_of_day`, and the visit merge in `fct_rebalancing_events`, use BigQuery SQL. The DuckDB `local` target is best-effort for those models.
-- When Citi Bike moves a station or changes its id, its history splits across ids, and the switch can create a false rebalancing visit. Noticed 2026-12-27 and not fixed; raw keeps everything needed to fix it later (`docs/modeling.md`, `dim_station`).
+- When Citi Bike moves a station or changes its id, its history splits across ids, and the switch can create a false rebalancing visit. About 47 stations moved in the past year, and 46 of them rank last in `mart_rebalancing_need` because their demand history is under the old code (`docs/station_moves.md`). Noticed 2026-12-27 and not fixed; raw keeps everything needed to fix it later (`docs/modeling.md`, `dim_station`).

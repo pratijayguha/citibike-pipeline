@@ -1,0 +1,82 @@
+old_code,old_name,old_last_day,new_code,new_name,new_first_day,meters,days_between,confidence,service_page,old_trips,new_trips,old_in_feed_now,new_in_feed_now,new_date_from
+6644.08,9 Ave & W 39 St,2026-01-05,6644.04,W 39 St & 9 Ave,2026-01-05,33,0,strong,not found,3791,53221,False,True,trips
+8381.04,W 181 St & Riverside Dr,2026-03-25,8421.03,W 181 St & Riverside Dr,2026-03-25,17,0,strong,not found,610,6528,False,True,trips
+5847.09,Washington St & W 10 St,2026-04-02,5847.06,W 10 St & Washington St,2026-04-02,15,0,strong,not found,6088,42066,False,True,trips
+5073.07,Greenwich St & Rector St,2026-05-12,5073.08,Greenwich St & Rector St,2026-05-12,32,0,strong,not found,6640,18572,False,True,trips
+7020.02,E 77 St & 1 Ave,2026-06-04,7020.09,1 Ave & E 78 St,2026-06-04,50,0,strong,confirmed,28880,44071,True,True,trips
+6297.08,W 25 St & 8 Ave,2026-07-15,6297.02,W 26 St & 8 Ave,2026-07-15,95,0,strong,not found,14512,11280,False,True,trips
+7363.03,21 St & 20 Ave,2026-07-23,7363.04,20 Ave & 21 St,2026-07-23,37,0,strong,not found,1288,1145,True,True,trips
+6332.10,Broadway & 74 St,2026-08-11,6332.09,75 St & Roosevelt Ave,2026-08-11,76,0,strong,not found,18247,11255,False,True,trips
+5329.08,Murray St & West St,2026-08-20,5329.13,Murray St & West St (NE Corner),2026-08-20,42,0,strong,not found,29392,13068,False,True,trips
+3022.01,Cortelyou Rd & E 19 St,2026-09-29,3022.05,E 19 St & Cortelyou Rd,2026-09-29,9,0,strong,not found,5096,1052,False,True,trips
+5886.13,E 20 St & FDR Dr,2026-10-27,5886.14,E 20 St & Ave C,2026-10-27,52,0,strong,not found,57807,5777,False,True,trips
+6779.07,W 51 St & 7 Ave,2026-10-30,6779.04,Broadway & W 51 St,2026-10-30,96,0,strong,old station listed,31642,3571,False,True,trips
+3593.1,Flatbush Ave & Lincoln Rd,2026-10-31,3593.11,Flatbush Ave & Lincoln Rd,2026-11-01,0,1,strong,not found,18694,1451,False,True,trips
+5883.08,Review Ave & Greenpoint Ave,2026-11-10,5883.06,Van Dam St & Greenpoint Ave,2026-11-10,24,0,strong,not found,5409,343,False,True,trips
+5137.12,Gold St & Frankfort St,2026-11-13,5137.13,Spruce St & Gold St,2026-11-13,78,0,strong,not found,14557,586,False,True,trips
+5755.15,Washington Pl & Greene St,2026-12-24,5755.09,Washington Square E,2026-12-26,79,2,strong,confirmed,45122,0,False,True,live
+7625.18,E 118 St & Park Ave,2026-02-04,7625.22,E 118 St & Park Ave,2026-03-03,50,27,possible,confirmed,700,5969,False,True,trips
+7563.06,E 116 St & 2 Ave,2026-03-03,7563.07,E 116 St & 1 Ave,2026-03-30,160,27,possible,not found,1286,7204,False,True,trips
+6170.09,Jackson Ave & 49 Ave,2026-04-06,6170.10,Jackson Ave & 50 Ave,2026-06-22,112,77,possible,old station listed,11438,22398,False,True,trips
+4033.16,Sterling Pl & Franklin Ave,2026-04-20,4033.19,Park Pl & Franklin Ave,2026-04-20,108,0,possible,not found,7967,24515,False,True,trips
+6847.02,Broadway & W 56 St,2026-04-21,6884.06,8 Ave & W 55 St,2026-04-27,166,6,possible,not found,11074,50005,False,True,trips
+6717.06,9 Ave & W 45 St,2026-04-23,6717.01,W 44 St & 9 Ave,2026-06-09,67,47,possible,old station listed,18804,34739,False,True,trips
+5788.13,Lafayette St & E 8 St,2026-04-30,5712.10,Lafayette St & Astor Pl,2026-07-29,72,90,possible,old station listed,38833,43175,False,True,trips
+6932.15,E 68 St & Madison Ave,2026-05-21,7036.07,E 70 St & Madison Ave,2026-05-21,164,0,possible,not found,9386,19184,False,True,trips
+4101.17,President St & 4 Ave,2026-05-26,4101.18,President St & 4 Ave,2026-07-01,11,36,possible,old station listed,8059,10089,False,True,trips
+3931.09,Bay St & Court St,2026-05-31,3972.01,Clinton St & Bay St,2026-08-19,178,80,possible,old station listed,1117,1237,False,True,trips
+5561.06,Lafayette St & Jersey St,2026-06-03,5561.08,Lafayette St & Jersey St,2026-07-14,41,41,possible,old station listed,34485,40668,False,True,trips
+5847.01,Christopher St & Greenwich St,2026-06-12,5847.10,Greenwich St & Christopher St,2026-07-21,59,39,possible,not found,38479,31911,False,True,trips
+6019.04,Ash St & Manhattan Ave,2026-06-22,6019.08,Manhattan Ave & Commercial St,2026-08-19,68,58,possible,not found,14650,12461,False,True,trips
+6306.07,W 20 St & 11 Ave,2026-07-06,6233.11,W 19 St & 11 Ave,2026-07-28,85,22,possible,not found,24621,13721,False,True,trips
+5411.07,Union Ave & N 12 St,2026-07-08,5411.10,Driggs Ave & N 12 St,2026-08-25,120,48,possible,confirmed,21597,8626,False,True,trips
+4184.08,President St & Hoyt St,2026-07-08,4184.07,Carroll St & Bond St,2026-07-08,198,0,possible,not found,7914,13001,False,True,trips
+7453.08,W 94 St & Central Park W,2026-07-08,7453.01,Central Park W & W 91 St,2026-07-08,211,0,possible,not found,14344,26474,False,True,trips
+6627.12,93 St & Northern Blvd,2026-07-09,6585.04,94 St & Northern Blvd,2026-08-15,74,37,possible,not found,2046,926,False,True,trips
+5256.06,Vesey St & West St,2026-07-17,5329.09,Murray St & West St (NW Corner),2026-07-17,156,0,possible,not found,30773,35908,False,True,trips
+3439.03,Bedford Ave & Clarkson Ave,2026-07-29,3439.04,Bedford Ave & Lenox Rd,2026-08-19,145,21,possible,not found,6395,2667,False,True,trips
+6925.09,2 Ave & E 72 St,2026-08-18,6991.13,E 73 St & 2 Ave,2026-10-16,89,59,possible,old station listed,45142,5005,False,True,trips
+3460.01,2 Ave & 36 St,2026-08-26,3460.07,37 St & 3 Ave,2026-11-13,226,79,possible,old station listed,3340,183,False,True,trips
+3532.02,2 Ave & 32 St,2026-09-09,3492.08,3 Ave & 32 St,2026-11-18,239,70,possible,not found,2491,138,False,True,trips
+6233.05,W 16 St & The High Line,2026-09-16,6233.10,10 Ave & W 18 St,2026-09-23,129,7,possible,not found,51123,16654,True,True,trips
+7788.13,Southern Blvd & E 149 St,2026-10-05,7788.16,Southern Blvd & Prospect Ave,2026-12-16,111,72,possible,confirmed,5857,0,False,True,opened between the trip data and the live data
+3080.01,E 8 St & Beverley Rd,2026-10-28,3080.02,E 7 St & Beverley Rd,2026-12-16,90,49,possible,not found,2623,0,False,True,opened between the trip data and the live data
+4546.06,DeKalb Ave & S Portland Ave,2026-11-02,4546.09,S Oxford St & DeKalb Ave,2026-12-22,95,50,possible,confirmed,32132,0,False,True,live
+4116.09,Washington Ave & Park Pl,2026-11-30,4116.03,Park Pl & Washington Ave,2026-12-16,26,16,possible,confirmed,33329,0,False,True,opened between the trip data and the live data
+6322.01,E 33 St & 5 Ave,2026-11-30,6322.05,E 32 St & 5 Ave,2026-12-16,67,16,possible,confirmed,60655,0,False,True,opened between the trip data and the live data
+7774.02,Adam Clayton Powell Blvd & W 130 St,2026-11-30,7774.13,Adam Clayton Powell Blvd & W 129 St,2026-12-16,115,16,possible,not found,11449,0,False,True,opened between the trip data and the live data
+3776.10,McKeever Pl & Sullivan Pl,2026-11-30,3736.02,Sullivan Pl & Bedford Ave,2026-12-16,148,16,possible,not found,6007,0,False,True,opened between the trip data and the live data
+5329.03,West St & Chambers St,2026-01-07,,,,,,unexplained,old station listed,4658,,False,,
+5216.07,Vesey St & Greenwich St,2026-02-27,,,,,,unexplained,old station listed,4795,,True,,
+5216.06,Vesey St & Church St,2026-03-02,,,,,,unexplained,old station listed,6664,,True,,
+5872.10,E 9 St & 5 Ave,2026-03-26,,,,,,unexplained,not found,6582,,False,,
+8575.02,Cedar Ave & W Fordham Rd,2026-04-01,,,,,,unexplained,old station listed,240,,True,,
+4562.02,DeKalb Ave & Bedford Ave,2026-05-14,,,,,,unexplained,old station listed,6022,,True,,
+6115.09,W 15 St & 10 Ave,2026-05-28,,,,,,unexplained,old station listed,14011,,True,,
+6030.06,W 15 St & 7 Ave,2026-06-16,,,,,,unexplained,old station listed,22941,,True,,
+7983.02,Longfellow Ave & Aldus St,2026-06-16,,,,,,unexplained,not found,1168,,True,,
+3576.1,Rutland Rd & Brooklyn Ave,2026-06-29,,,,,,unexplained,old station listed,2735,,False,,
+6850.01,38 St & 30 Ave,2026-07-13,,,,,,unexplained,old station listed,12332,,True,,
+7382.04,W 84 St & Columbus Ave,2026-07-21,,,,,,unexplained,not found,23719,,False,,
+7062.07,18 St & 27 Ave,2026-08-02,,,,,,unexplained,old station listed,7134,,True,,
+5923.02,51 Ave & 61 St,2026-09-09,,,,,,unexplained,old station listed,1815,,True,,
+7790.04,Lenox Ave & W 133 St,2026-10-05,,,,,,unexplained,old station listed,9539,,True,,
+3885.06,Buffalo Ave & St John's Pl,2026-10-15,,,,,,unexplained,old station listed,2048,,True,,
+5917.02,Bradley Ave & Greenpoint Ave,2026-10-22,,,,,,unexplained,old station listed,3938,,True,,
+4804.03,Flushing Ave & Clermont Ave,2026-10-23,,,,,,unexplained,not found,8845,,False,,
+6560.01,Broadway & W 41 St,2026-10-30,,,,,,unexplained,old station listed,38433,,True,,
+4513.06,DeKalb Ave & Hudson Ave,2026-11-04,,,,,,unexplained,not found,35308,,True,,
+5854.10,Stuyvesant Walk & 1 Ave Loop,2026-11-29,,,,,,unexplained,not found,3207,,False,,
+4528.01,DeKalb Ave & Franklin Ave,2026-04-30,,,,,,reopened,old station listed,5772,,True,,
+5997.10,W 12 St & Hudson St,2026-10-15,,,,,,reopened,not found,50021,,True,,
+6115.06,Hudson St & W 13 St,2026-10-15,,,,,,reopened,not found,57914,,True,,
+4025.02,Prospect Pl & Nostrand Ave,2026-10-19,,,,,,reopened,not found,20122,,True,,
+4122.03,Pacific St & Troy Ave,2026-10-26,,,,,,reopened,not found,7857,,True,,
+3394.03,McDonald Ave & Vanderbilt St,2026-10-27,,,,,,reopened,not found,3684,,True,,
+4461.04,DeKalb Ave & Vanderbilt Ave,2026-11-02,,,,,,reopened,not found,44323,,True,,
+7079.06,Central Park W & W 68 St,2026-11-02,,,,,,reopened,not found,69318,,True,,
+7141.07,Central Park W & W 72 St,2026-11-03,,,,,,reopened,not found,66617,,True,,
+4470.09,Lafayette Ave & Ft Greene Pl,2026-11-05,,,,,,reopened,not found,56845,,True,,
+4222.02,Lefferts Pl & Franklin Ave,2026-11-06,,,,,,reopened,not found,24367,,True,,
+7253.04,Central Park W & W 76 St,2026-11-10,,,,,,reopened,not found,42908,,True,,
+4249.01,St Marks Pl & 4 Ave,2026-11-11,,,,,,reopened,not found,15051,,True,,
